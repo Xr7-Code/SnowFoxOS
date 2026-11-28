@@ -6,17 +6,53 @@
 #   except where the CLI is the right tool.
 # ============================================================
 
-CHOICE=$(printf "%s\n" \
-    "󰸉  Wallpaper" \
-    "󰔎  Theme" \
-    "󰍹  Display" \
-    "󰖩  Network" \
-    "󰂯  Bluetooth" \
-    "󰌾  Lock" \
-    "󰐥  Power" \
-    "󰒓  snowfox settings" \
+NO_ICONS=false
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --no-icons|-no-icons|-n)
+            NO_ICONS=true
+            shift
+            ;;
+        *)
+            shift
+            ;;
+    esac
+done
+
+ROFI_EXTRA_ARGS=()
+SCRIPT_EXTRA_ARGS=()
+if [[ "$NO_ICONS" == true ]]; then
+    ROFI_EXTRA_ARGS+=(-no-show-icons)
+    SCRIPT_EXTRA_ARGS+=(--no-icons)
+    PROMPT="Settings"
+    OPTIONS=(
+        "Wallpaper"
+        "Theme"
+        "Display"
+        "Network"
+        "Bluetooth"
+        "Lock"
+        "Power"
+        "snowfox settings"
+    )
+else
+    PROMPT="󰒓  Settings"
+    OPTIONS=(
+        "󰸉  Wallpaper"
+        "󰔎  Theme"
+        "󰍹  Display"
+        "󰖩  Network"
+        "󰂯  Bluetooth"
+        "󰌾  Lock"
+        "󰐥  Power"
+        "󰒓  snowfox settings"
+    )
+fi
+
+CHOICE=$(printf "%s\n" "${OPTIONS[@]}" \
     | rofi -dmenu \
-        -p "󰒓  Settings" \
+        "${ROFI_EXTRA_ARGS[@]}" \
+        -p "$PROMPT" \
         -theme ~/.config/rofi/config.rasi \
         -width 320 \
         -lines 8)
@@ -31,7 +67,7 @@ case "$CHOICE" in
         snowfox theme gui
         ;;
     *Display)
-        ~/.config/scripts/display.sh
+        ~/.config/scripts/display.sh "${SCRIPT_EXTRA_ARGS[@]}"
         ;;
     *Network)
         ~/.config/scripts/network.sh
@@ -49,10 +85,9 @@ case "$CHOICE" in
         ~/.config/scripts/lock.sh
         ;;
     *Power)
-        ~/.config/scripts/powermenu.sh
+        ~/.config/scripts/powermenu.sh "${SCRIPT_EXTRA_ARGS[@]}"
         ;;
     *"snowfox settings")
         kitty -e snowfox set
         ;;
 esac
-
