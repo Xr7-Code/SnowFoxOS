@@ -7,6 +7,8 @@ PRIMARY=$(xrandr --query | grep " connected primary" | awk '{print $1}')
 
 [[ -z "$MONITORS" ]] && exit 1
 
+THEME="$HOME/.config/rofi/snowfox-noicon.rasi"
+
 MENU=""
 
 while IFS= read -r mon; do
@@ -24,7 +26,7 @@ MENU="${MENU} Hybrid-Sync Refresh"
 
 CHOICE=$(echo -e "$MENU" | rofi -dmenu \
     -p "Display" \
-    -theme "$HOME/.config/rofi/config.rasi" \
+    -theme "$THEME" \
     -width 450 \
     -lines 12 \
     -no-icons)
@@ -71,7 +73,7 @@ case "$CHOICE" in
     *"Configure arrangement"*)
         NEW_PRIMARY=$(echo "$MONITORS" | rofi -dmenu \
             -p "Choose primary monitor" \
-            -theme "$HOME/.config/rofi/config.rasi" \
+            -theme "$THEME" \
             -width 350 \
             -lines 5 \
             -no-icons)
@@ -82,15 +84,15 @@ case "$CHOICE" in
 
         if [[ -n "$OTHER" ]]; then
             POS=$(echo -e "Right of $NEW_PRIMARY\nLeft of $NEW_PRIMARY\nAbove of $NEW_PRIMARY\nBelow of $NEW_PRIMARY\nTurn off" | \
-                rofi -dmenu -p "$OTHER position" -theme "$HOME/.config/rofi/config.rasi" -width 350 -lines 5 -no-icons)
+                rofi -dmenu -p "$OTHER position" -theme "$THEME" -width 350 -lines 5 -no-icons)
 
             xrandr --output "$NEW_PRIMARY" --auto --primary
 
             case "$POS" in
-                *Right*)     xrandr --output "$OTHER" --auto --right-of "$NEW_PRIMARY" ;;
-                *Left*)      xrandr --output "$OTHER" --auto --left-of "$NEW_PRIMARY" ;;
-                *Above*)     xrandr --output "$OTHER" --auto --above "$NEW_PRIMARY" ;;
-                *Below*)     xrandr --output "$OTHER" --auto --below "$NEW_PRIMARY" ;;
+                *Right*)      xrandr --output "$OTHER" --auto --right-of "$NEW_PRIMARY" ;;
+                *Left*)       xrandr --output "$OTHER" --auto --left-of "$NEW_PRIMARY" ;;
+                *Above*)      xrandr --output "$OTHER" --auto --above "$NEW_PRIMARY" ;;
+                *Below*)      xrandr --output "$OTHER" --auto --below "$NEW_PRIMARY" ;;
                 *"Turn off"*) xrandr --output "$OTHER" --off ;;
             esac
 
