@@ -3,7 +3,7 @@
 # SnowFoxOS — Wallpaper Selector via Rofi
 
 WP_DIR="$HOME/Pictures/wallpapers"
-THEME="$HOME/.config/rofi/snowfox-noicon.rasi"
+THEME="$HOME/.config/rofi/snowfox-dmenu.rasi"
 
 if [[ ! -d "$WP_DIR" ]]; then
     notify-send "🦊 SnowFox" "Wallpaper folder not found: $WP_DIR"
