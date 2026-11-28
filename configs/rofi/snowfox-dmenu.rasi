@@ -70,6 +70,7 @@ element {
     padding:          2px 4px;
     spacing:          0;
     border-radius:    4px;
+    children:         [ element-text ];
 }
 
 element selected {
