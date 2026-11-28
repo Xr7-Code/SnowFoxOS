@@ -1,6 +1,24 @@
 #!/usr/bin/env bash
 # SnowFoxOS — Display Manager via Rofi
 
+NO_ICONS=false
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --no-icons|-no-icons|-n)
+            NO_ICONS=true
+            shift
+            ;;
+        *)
+            shift
+            ;;
+    esac
+done
+
+ROFI_EXTRA_ARGS=()
+if [[ "$NO_ICONS" == true ]]; then
+    ROFI_EXTRA_ARGS+=(-no-show-icons)
+fi
+
 MONITORS=$(xrandr --query | grep " connected" | awk "{print \$1}")
 PRIMARY=$(xrandr --query | grep " connected primary" | awk "{print \$1}")
 
@@ -21,6 +39,7 @@ MENU="${MENU}  Configure arrangement\n"
 MENU="${MENU}  Hybrid-Sync Refresh"
 
 CHOICE=$(echo -e "$MENU" | rofi -dmenu \
+    "${ROFI_EXTRA_ARGS[@]}" \
     -p "Display" \
     -theme "$HOME/.config/rofi/config.rasi" \
     -width 450 \
@@ -64,6 +83,7 @@ case "$CHOICE" in
         ;;
     *"Configure arrangement"*)
         NEW_PRIMARY=$(echo "$MONITORS" | rofi -dmenu \
+            "${ROFI_EXTRA_ARGS[@]}" \
             -p "Choose primary monitor" \
             -theme "$HOME/.config/rofi/config.rasi" \
             -width 350 \
@@ -72,7 +92,7 @@ case "$CHOICE" in
         OTHER=$(echo "$MONITORS" | grep -v "$NEW_PRIMARY" | head -1)
         if [[ -n "$OTHER" ]]; then
             POS=$(echo -e "Right of $NEW_PRIMARY\nLeft of $NEW_PRIMARY\nAbove $NEW_PRIMARY\nBelow $NEW_PRIMARY\nTurn off" | \
-                rofi -dmenu -p "$OTHER position" -theme "$HOME/.config/rofi/config.rasi" -width 350 -lines 5)
+                rofi -dmenu "${ROFI_EXTRA_ARGS[@]}" -p "$OTHER position" -theme "$HOME/.config/rofi/config.rasi" -width 350 -lines 5)
             xrandr --output "$NEW_PRIMARY" --auto --primary
             case "$POS" in
                 *Right*)  xrandr --output "$OTHER" --auto --right-of "$NEW_PRIMARY" ;;
@@ -108,4 +128,3 @@ esac
 i3-msg reload 2>/dev/null || true
 sleep 0.5
 ~/.config/polybar/launch.sh
-
