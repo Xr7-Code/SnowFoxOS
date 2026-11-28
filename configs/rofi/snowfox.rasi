@@ -1,14 +1,14 @@
 /* ============================================================
- *  SnowFoxOS v4 — Rofi theme layout
- *  Static asset. Consumes the color variables that the renderer
- *  writes into config.rasi's marker block. NOT a render target.
+ * SnowFoxOS v4 — Rofi theme layout
+ * Static asset. Consumes the color variables that the renderer
+ * writes into config.rasi's marker block. NOT a render target.
  *
- *  Design (plan §2.2):
- *   - one background (bg) for the window and all modules
- *   - no outer border on the window
- *   - capsules get a small radius, no colour
- *   - normal text is the accent colour; selected is inverted
- *   - generous padding between window edge and capsules
+ * Design (plan §2.2):
+ *  - one background (bg) for the window and all modules
+ *  - thin accent border on the window
+ *  - capsules get a small radius, no colour
+ *  - normal text is the accent colour; selected is inverted
+ *  - generous padding between window edge and capsules
  * ============================================================ */
 
 * {
@@ -31,7 +31,8 @@ window {
     location:         center;
     anchor:           center;
     background-color: @bg;
-    border:           0;
+    border:           1px;
+    border-color:     @accent;
     border-radius:    0;
     padding:          30px;
 }
@@ -96,4 +97,3 @@ element-text {
     text-color:       inherit;
     vertical-align:   0.5;
 }
-
