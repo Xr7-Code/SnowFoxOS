@@ -1,0 +1,87 @@
+/* ============================================================
+ * SnowFoxOS v4 — Rofi theme (no icon column)
+ * Wie snowfox.rasi, aber ohne Icon-Spalte.
+ * ============================================================ */
+
+* {
+    bg:       #15161A;
+    bg2:      #1E2028;
+    fg:       #E5E9F0;
+    fg-dim:   #8A919E;
+    accent:   #9B59B6;
+
+    background-color: @bg;
+    text-color:       @accent;
+    border:           0;
+    margin:           0;
+    padding:          0;
+    spacing:          0;
+}
+
+window {
+    width:            20%;
+    location:         center;
+    anchor:           center;
+    background-color: @bg;
+    border:           1px;
+    border-color:     @accent;
+    border-radius:    0;
+    padding:          30px;
+}
+
+mainbox {
+    background-color: @bg;
+    children:         [ inputbar, listview ];
+    spacing:          4px;
+}
+
+inputbar {
+    background-color: @bg;
+    text-color:       @accent;
+    padding:          2px 4px;
+    border-radius:    4px;
+    children:         [ prompt, entry ];
+}
+
+prompt {
+    background-color: @bg;
+    text-color:       @accent;
+    padding:          0 6px 0 0;
+}
+
+entry {
+    background-color: @bg;
+    text-color:       @accent;
+    placeholder:      "Search…";
+    placeholder-color: @fg-dim;
+}
+
+listview {
+    background-color: @bg;
+    lines:            7;
+    columns:          1;
+    spacing:          2px;
+    scrollbar:        false;
+    border-radius:    4px;
+}
+
+element {
+    background-color: @bg;
+    text-color:       @accent;
+    padding:          2px 4px;
+    spacing:          4px;
+    border-radius:    4px;
+}
+
+element selected {
+    background-color: @accent;
+    text-color:       @bg;
+    border-radius:    4px;
+}
+
+/* Kein element-icon-Block → keine Icon-Spalte, Text beginnt links */
+element-text {
+    background-color: inherit;
+    text-color:       inherit;
+    vertical-align:   0.5;
+}
