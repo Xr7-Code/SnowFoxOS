@@ -2,6 +2,11 @@
  * SnowFoxOS v4 — Rofi theme for -dmenu (no icon column, no gap)
  * ============================================================ */
 
+configuration {
+    show-icons: false;
+    icon-size:  0;
+}
+
 * {
     bg:       #15161A;
     bg2:      #1E2028;
@@ -70,7 +75,6 @@ element {
     padding:          2px 4px;
     spacing:          0;
     border-radius:    4px;
-    children:         [ element-text ];
 }
 
 element selected {
