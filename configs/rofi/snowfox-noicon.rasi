@@ -79,7 +79,11 @@ element selected {
     border-radius:    4px;
 }
 
-/* Kein element-icon-Block → keine Icon-Spalte, Text beginnt links */
+element-icon {
+    size:             0;
+    background-color: inherit;
+}
+
 element-text {
     background-color: inherit;
     text-color:       inherit;
