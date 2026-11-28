@@ -1,8 +1,63 @@
 #!/usr/bin/env bash
 # ============================================================
-#  SnowFoxOS v4 — bash completion
-#  Matches the v4 dispatcher (mesh/ai/music/immersion/node/tor removed)
+#  SnowFoxOS v4 — bash completion (Modular Core + Dynamic Add-ons)
 # ============================================================
+
+_snowfox_dynamic_addons() {
+    local state_dir="/var/lib/snowfox/stash"
+    local plugin_dir="/usr/local/lib/snowfox/plugins"
+    local bin_dir="/usr/local/bin"
+
+    if [[ -d "$state_dir" ]]; then
+        local meta PKG_NAME CMD_NAME
+        for meta in "$state_dir"/*.meta; do
+            [[ -f "$meta" ]] || continue
+            PKG_NAME=""
+            CMD_NAME=""
+            # shellcheck disable=SC1090
+            source "$meta"
+            printf '%s\n' "${CMD_NAME:-${PKG_NAME#snowfox-}}"
+        done
+    fi
+
+    if [[ -d "$plugin_dir" ]]; then
+        local p
+        for p in "$plugin_dir"/*.sh; do
+            [[ -f "$p" ]] || continue
+            basename "${p%.sh}"
+        done
+    fi
+
+    if [[ -d "$bin_dir" ]]; then
+        local b bname
+        for b in "$bin_dir"/snowfox-*; do
+            [[ -x "$b" ]] || continue
+            bname="$(basename "$b")"
+            printf '%s\n' "${bname#snowfox-}"
+        done
+    fi
+}
+
+_snowfox_installed_packages() {
+    local state_dir="/var/lib/snowfox/stash"
+    local bin_dir="/usr/local/bin"
+
+    if [[ -d "$state_dir" ]]; then
+        local meta
+        for meta in "$state_dir"/*.meta; do
+            [[ -f "$meta" ]] || continue
+            basename "${meta%.meta}"
+        done
+    fi
+
+    if [[ -d "$bin_dir" ]]; then
+        local b
+        for b in "$bin_dir"/snowfox-*; do
+            [[ -x "$b" ]] || continue
+            basename "$b"
+        done
+    fi
+}
 
 _snowfox_commands() {
     printf '%s\n' \
@@ -13,6 +68,7 @@ _snowfox_commands() {
         stash theme wallpaper \
         set bt kb lang tz user def \
         snap
+    _snowfox_dynamic_addons | sort -u
 }
 
 _snowfox_aliases() {
@@ -55,7 +111,12 @@ _snowfox_complete() {
             mapfile -t COMPREPLY < <(compgen -W "tiling floating" -- "$cur")
             ;;
         stash)
-            mapfile -t COMPREPLY < <(compgen -W "browser media office dev privacy games list find info install remove" -- "$cur")
+            mapfile -t COMPREPLY < <(compgen -W "browser media office dev privacy games addons list find info install update remove" -- "$cur")
+            ;;
+        remove|rm|update|upgrade|info)
+            if [[ "${COMP_WORDS[1]:-}" == "stash" ]]; then
+                mapfile -t COMPREPLY < <(compgen -W "$(_snowfox_installed_packages | sort -u)" -- "$cur")
+            fi
             ;;
         snap)
             mapfile -t COMPREPLY < <(compgen -W "list save restore diff delete" -- "$cur")
