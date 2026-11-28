@@ -2,210 +2,126 @@
 
 # SnowFoxOS — Display Manager via Rofi
 
-
-MONITORS=$(xrandr --query | grep " connected" | awk "{print \$1}")
-
-PRIMARY=$(xrandr --query | grep " connected primary" | awk "{print \$1}")
-
+MONITORS=$(xrandr --query | grep " connected" | awk '{print $1}')
+PRIMARY=$(xrandr --query | grep " connected primary" | awk '{print $1}')
 
 [[ -z "$MONITORS" ]] && exit 1
-
 
 MENU=""
 
 while IFS= read -r mon; do
-
-STATUS=$(xrandr --query | grep "^$mon" | grep -q "connected primary" && echo "★ PRIMARY" || echo "")
-
-ACTIVE=$(xrandr --query | grep "^$mon" | grep -q "\*" && echo "ON" || echo "OFF")
-
-MENU="${MENU}${mon} [${ACTIVE}] ${STATUS}\n"
-
+    STATUS=$(xrandr --query | grep "^$mon" | grep -q "connected primary" && echo "★ PRIMARY" || echo "")
+    ACTIVE=$(xrandr --query | grep "^$mon" | grep -q "\*" && echo "ON" || echo "OFF")
+    MENU="${MENU}${mon} [${ACTIVE}] ${STATUS}\n"
 done <<< "$MONITORS"
 
-
 MENU="${MENU}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-
 MENU="${MENU} Mirror all\n"
-
 MENU="${MENU} Extend all (left-right)\n"
-
 MENU="${MENU} Primary monitor only\n"
-
 MENU="${MENU} Configure arrangement\n"
-
 MENU="${MENU} Hybrid-Sync Refresh"
 
-
 CHOICE=$(echo -e "$MENU" | rofi -dmenu \
-
--p "Display" \
-
--theme "$HOME/.config/rofi/config.rasi" \
-
--width 450 \
-
--lines 12)
-
+    -p "Display" \
+    -theme "$HOME/.config/rofi/config.rasi" \
+    -width 450 \
+    -lines 12 \
+    -no-icons)
 
 [[ -z "$CHOICE" ]] && exit 0
 
-
 case "$CHOICE" in
+    *"Mirror all"*)
+        FIRST=""
+        while IFS= read -r mon; do
+            xrandr --output "$mon" --auto
+            if [[ -z "$FIRST" ]]; then
+                xrandr --output "$mon" --primary
+                FIRST="$mon"
+            else
+                xrandr --output "$mon" --same-as "$FIRST"
+            fi
+        done <<< "$MONITORS"
+        notify-send "󰍹 Display" "All monitors mirrored"
+        ;;
 
-*"Mirror all"*)
+    *"Extend all"*)
+        ANCHOR="${PRIMARY:-$(echo "$MONITORS" | head -n1)}"
+        xrandr --output "$ANCHOR" --auto --primary
+        while IFS= read -r mon; do
+            if [[ "$mon" != "$ANCHOR" ]]; then
+                xrandr --output "$mon" --auto --right-of "$ANCHOR"
+            fi
+        done <<< "$MONITORS"
+        notify-send "󰍹 Display" "Extended (left to right)"
+        ;;
 
-FIRST=""
+    *"Primary monitor only"*)
+        while IFS= read -r mon; do
+            if [[ "$mon" == "$PRIMARY" ]]; then
+                xrandr --output "$mon" --auto --primary
+            else
+                xrandr --output "$mon" --off
+            fi
+        done <<< "$MONITORS"
+        notify-send "󰍹 Display" "Primary monitor only"
+        ;;
 
-while IFS= read -r mon; do
+    *"Configure arrangement"*)
+        NEW_PRIMARY=$(echo "$MONITORS" | rofi -dmenu \
+            -p "Choose primary monitor" \
+            -theme "$HOME/.config/rofi/config.rasi" \
+            -width 350 \
+            -lines 5 \
+            -no-icons)
 
-xrandr --output "$mon" --auto
+        [[ -z "$NEW_PRIMARY" ]] && exit 0
 
-if [[ -z "$FIRST" ]]; then
+        OTHER=$(echo "$MONITORS" | grep -v "$NEW_PRIMARY" | head -1)
 
-xrandr --output "$mon" --primary
+        if [[ -n "$OTHER" ]]; then
+            POS=$(echo -e "Right of $NEW_PRIMARY\nLeft of $NEW_PRIMARY\nAbove of $NEW_PRIMARY\nBelow of $NEW_PRIMARY\nTurn off" | \
+                rofi -dmenu -p "$OTHER position" -theme "$HOME/.config/rofi/config.rasi" -width 350 -lines 5 -no-icons)
 
-FIRST="$mon"
+            xrandr --output "$NEW_PRIMARY" --auto --primary
 
-else
+            case "$POS" in
+                *Right*)     xrandr --output "$OTHER" --auto --right-of "$NEW_PRIMARY" ;;
+                *Left*)      xrandr --output "$OTHER" --auto --left-of "$NEW_PRIMARY" ;;
+                *Above*)     xrandr --output "$OTHER" --auto --above "$NEW_PRIMARY" ;;
+                *Below*)     xrandr --output "$OTHER" --auto --below "$NEW_PRIMARY" ;;
+                *"Turn off"*) xrandr --output "$OTHER" --off ;;
+            esac
 
-xrandr --output "$mon" --same-as "$FIRST"
+            notify-send "󰍹 Display" "$NEW_PRIMARY is now primary"
+        else
+            xrandr --output "$NEW_PRIMARY" --auto --primary
+            notify-send "󰍹 Display" "$NEW_PRIMARY is now primary"
+        fi
+        ;;
 
-fi
+    *"Hybrid-Sync Refresh"*)
+        xrandr --auto
+        notify-send "󰍹 Display" "Hybrid-Sync buffer refreshed"
+        ;;
 
-done <<< "$MONITORS"
+    *)
+        MON=$(echo "$CHOICE" | awk '{print $1}')
+        [[ -z "$MON" ]] && exit 0
 
-notify-send "󰍹 Display" "All monitors mirrored"
+        STATUS=$(xrandr | grep "^$MON" | grep -c "\*" || true)
 
-;;
-
-*"Extend all"*)
-
-ANCHOR="${PRIMARY:-$(echo "$MONITORS" | head -n1)}"
-
-xrandr --output "$ANCHOR" --auto --primary
-
-while IFS= read -r mon; do
-
-if [[ "$mon" != "$ANCHOR" ]]; then
-
-xrandr --output "$mon" --auto --right-of "$ANCHOR"
-
-fi
-
-done <<< "$MONITORS"
-
-notify-send "󰍹 Display" "Extended (left to right)"
-
-;;
-
-*"Primary monitor only"*)
-
-while IFS= read -r mon; do
-
-if [[ "$mon" == "$PRIMARY" ]]; then
-
-xrandr --output "$mon" --auto --primary
-
-else
-
-xrandr --output "$mon" --off
-
-fi
-
-done <<< "$MONITORS"
-
-notify-send "󰍹 Display" "Primary monitor only"
-
-;;
-
-*"Configure arrangement"*)
-
-NEW_PRIMARY=$(echo "$MONITORS" | rofi -dmenu \
-
--p "Choose primary monitor" \
-
--theme "$HOME/.config/rofi/config.rasi" \
-
--width 350 \
-
--lines 5)
-
-[[ -z "$NEW_PRIMARY" ]] && exit 0
-
-OTHER=$(echo "$MONITORS" | grep -v "$NEW_PRIMARY" | head -1)
-
-if [[ -n "$OTHER" ]]; then
-
-POS=$(echo -e "Right of $NEW_PRIMARY\nLeft of $NEW_PRIMARY\nAbove $NEW_PRIMARY\nBelow $NEW_PRIMARY\nTurn off" | \
-
-rofi -dmenu -p "$OTHER position" -theme "$HOME/.config/rofi/config.rasi" -width 350 -lines 5)
-
-xrandr --output "$NEW_PRIMARY" --auto --primary
-
-case "$POS" in
-
-*Right*) xrandr --output "$OTHER" --auto --right-of "$NEW_PRIMARY" ;;
-
-*Left*) xrandr --output "$OTHER" --auto --left-of "$NEW_PRIMARY" ;;
-
-*Above*) xrandr --output "$OTHER" --auto --above "$NEW_PRIMARY" ;;
-
-*Below*) xrandr --output "$OTHER" --auto --below "$NEW_PRIMARY" ;;
-
-*"Turn off"*) xrandr --output "$OTHER" --off ;;
-
+        if [[ "$STATUS" -gt 0 ]]; then
+            xrandr --output "$MON" --off
+            notify-send "󰍹 Display" "$MON turned off"
+        else
+            xrandr --output "$MON" --auto
+            notify-send "󰍹 Display" "$MON turned on"
+        fi
+        ;;
 esac
-
-notify-send "󰍹 Display" "$NEW_PRIMARY is now primary"
-
-else
-
-xrandr --output "$NEW_PRIMARY" --auto --primary
-
-notify-send "󰍹 Display" "$NEW_PRIMARY is now primary"
-
-fi
-
-;;
-
-*"Hybrid-Sync Refresh"*)
-
-xrandr --auto
-
-notify-send "󰍹 Display" "Hybrid-Sync buffer refreshed"
-
-;;
-
-*)
-
-MON=$(echo "$CHOICE" | awk "{print \$1}")
-
-[[ -z "$MON" ]] && exit 0
-
-STATUS=$(xrandr | grep "^$MON" | grep -c "\*" || true)
-
-if [[ "$STATUS" -gt 0 ]]; then
-
-xrandr --output "$MON" --off
-
-notify-send "󰍹 Display" "$MON turned off"
-
-else
-
-xrandr --output "$MON" --auto
-
-notify-send "󰍹 Display" "$MON turned on"
-
-fi
-
-;;
-
-esac
-
 
 i3-msg reload 2>/dev/null || true
-
 sleep 0.5
-
 ~/.config/polybar/launch.sh
