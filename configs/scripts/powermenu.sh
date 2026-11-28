@@ -12,7 +12,7 @@
 CHOICE=$(echo -e "󰐥 Shutdown\n󰑓 Reboot\n󰍃 Logout\n󰒲 Suspend\n󰌾 Lock" | \
     rofi -dmenu \
     -p "󰐥 Power" \
-    -theme ~/.config/rofi/config.rasi \
+    -theme ~/.config/rofi/snowfox-noicon.rasi \
     -width 250 \
     -lines 5 \
     -no-icons)
