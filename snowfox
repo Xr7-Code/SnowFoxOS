@@ -1,22 +1,21 @@
 #!/usr/bin/env bash
 # ============================================================
-#  SnowFoxOS v4 — snowfox CLI dispatcher
+#  SnowFoxOS v4 — snowfox CLI dispatcher (Modular Plugin Core)
 #  Copyright (c) 2026 Alexander Valentin Ludwig (Xr7-Code)
 # ============================================================
-#  Structure (plan §5):
-#   - plain-text names are primary; aliases are listed after
-#   - theme / wallpaper are top-level
-#   - ai is a launcher for the external snowfox-ai binary
-#   - removed: mesh, music, immersion, node, tor
-#   - exit codes: 0 ok, 1 error, 75 network unavailable
+#  Architecture:
+#   - Core modules live in /usr/local/lib/snowfox/cli/*.sh
+#   - External stash packages register either:
+#       1) A CLI plugin hook: /usr/local/lib/snowfox/plugins/<cmd>.sh (defines cmd_<cmd>)
+#       2) A binary in PATH:  /usr/local/bin/snowfox-<cmd>
+#   - No core edits needed when adding new snowfox-* repos!
+#   - Exit codes: 0 ok, 1 error, 75 network unavailable
 # ============================================================
 
 set -u
 set -o pipefail
 
 # ─── Controlled environment ─────────────────────────────────
-# /usr/local/* comes first so locally installed binaries
-# (e.g. snowfox-ai) are found by `command -v`.
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 unset LD_PRELOAD LD_LIBRARY_PATH 2>/dev/null || true
 
@@ -31,12 +30,14 @@ if [[ -x "$READLINK_BIN" ]]; then
 fi
 SCRIPT_DIR=$("$DIRNAME_BIN" "$_self_path")
 
-# ─── Locate CLI modules ────────────────────────────────────
+# ─── Locate CLI & Plugin directories ───────────────────────
 CLI_DIR="/usr/local/lib/snowfox/cli"
+PLUGIN_DIR="/usr/local/lib/snowfox/plugins"
 
 if [[ ! -d "$CLI_DIR" ]]; then
     if [[ "${SNOWFOX_DEV:-0}" == "1" && -d "$SCRIPT_DIR/cli" ]]; then
         CLI_DIR="$SCRIPT_DIR/cli"
+        PLUGIN_DIR="$SCRIPT_DIR/plugins"
         printf '\033[0;33m[warn]\033[0m using dev CLI directory: %s\n' "$CLI_DIR" >&2
     else
         printf '\033[0;31m[err]\033[0m CLI modules not found in %s\n' "$CLI_DIR" >&2
@@ -52,7 +53,7 @@ _cli_require() {
     source "$f" || { printf '\033[0;31m[err]\033[0m failed to load: %s\n' "$f" >&2; exit 1; }
 }
 
-# ─── Load modules (v4 set) ─────────────────────────────────
+# ─── Load Core Modules (no external packages hardcoded) ────
 _cli_require utils.sh
 _cli_require help.sh
 _cli_require status.sh
@@ -67,18 +68,48 @@ _cli_require theme.sh
 _cli_require wallpaper.sh
 _cli_require doctor.sh
 _cli_require snap.sh
-_cli_require ai.sh
+
+# ─── Dynamic Plugin / External Binary Resolver ─────────────
+_dispatch_external() {
+    local cmd="$1"
+    shift || true
+
+    # Security: only allow clean alphanumeric/dash command names
+    if [[ ! "$cmd" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+        return 1
+    fi
+
+    # 1. Check for a modular CLI plugin script (/usr/local/lib/snowfox/plugins/<cmd>.sh)
+    local plugin_file="$PLUGIN_DIR/${cmd}.sh"
+    if [[ -f "$plugin_file" && -r "$plugin_file" ]]; then
+        # shellcheck disable=SC1090
+        source "$plugin_file" || { err "failed to load plugin: $cmd"; exit 1; }
+        local fn_name="cmd_${cmd//-/_}"
+        if declare -F "$fn_name" >/dev/null 2>&1; then
+            "$fn_name" "$@"
+            exit $?
+        fi
+    fi
+
+    # 2. Check for an executable binary named snowfox-<cmd> in PATH (/usr/local/bin/snowfox-<cmd>)
+    local ext_bin="snowfox-${cmd}"
+    if command -v "$ext_bin" >/dev/null 2>&1; then
+        exec "$ext_bin" "$@"
+    fi
+
+    return 1
+}
 
 # ─── Version ──────────────────────────────────────────────
 case "${1:-}" in
     -v|version)
-        printf 'SnowFoxOS v4 (CLI v4.0.0)\n'
+        printf 'SnowFoxOS v4 (CLI v4.1.0-modular)\n'
         printf 'kernel: %s\n' "$("$UNAME_BIN" -r 2>/dev/null || echo unknown)"
         exit 0
         ;;
 esac
 
-# ─── Dispatcher ───────────────────────────────────────────
+# ─── Core Dispatcher ──────────────────────────────────────
 case "${1:-}" in
     # Help
     h|help|-h|--help|"")  cmd_help ;;
@@ -106,7 +137,7 @@ case "${1:-}" in
     layout|lay)           cmd_layout "${2:-}" ;;
     web|webapp)           cmd_webapp "${2:-}" "${3:-}" "${4:-}" ;;
 
-    # Stash (package manager)
+    # Stash (unified apt + snowfox-repo package manager)
     stash)                cmd_stash "${@:2}" ;;
 
     # Theme (top-level)
@@ -114,9 +145,6 @@ case "${1:-}" in
 
     # Wallpaper (top-level)
     wallpaper|wall)       cmd_wallpaper "${@:2}" ;;
-
-    # AI (external binary launcher)
-    ai)                   cmd_ai "${@:2}" ;;
 
     # Settings
     set|settings)         cmd_settings "${@:2}" ;;
@@ -130,10 +158,14 @@ case "${1:-}" in
     # Snapshots
     snap)                 cmd_snap "${@:2}" ;;
 
-    # Fallback
+    # Dynamic Plugin / Add-on Fallback (e.g., `snowfox ai` -> `snowfox-ai`)
     *)
+        if _dispatch_external "$1" "${@:2}"; then
+            exit 0
+        fi
         err "unknown command: $1"
-        printf '  try: %ssnowfox help%s\n' "${ACCENT:-}" "${RESET:-}"
+        printf '  try: %ssnowfox help%s  or  %ssnowfox stash list%s\n' \
+            "${ACCENT:-}" "${RESET:-}" "${ACCENT:-}" "${RESET:-}"
         exit 1
         ;;
 esac
