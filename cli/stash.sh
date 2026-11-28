@@ -15,7 +15,7 @@
 if [[ -n "${_SNOWFOX_CLI_STASH_LOADED:-}" ]]; then return 0 2>/dev/null || true; fi
 _SNOWFOX_CLI_STASH_LOADED=1
 
-readonly _STASH_GITHUB_ORG="[https://github.com/Xr7-Code](https://github.com/Xr7-Code)"
+readonly _STASH_GITHUB_ORG="https://github.com/Xr7-Code"
 readonly _STASH_SRC_BASE="/usr/local/share/snowfox/stash"
 readonly _STASH_STATE_DIR="/var/lib/snowfox/stash"
 readonly _STASH_BIN_DIR="/usr/local/bin"
@@ -88,7 +88,7 @@ _stash_export_env() {
     export SNOWFOX_REAL_HOME="${real_home:-/root}"
 }
 
-# ── Overview & Categories ───────────────────────────────────
+# ── Overview & Categories ────────────────────────────────────
 
 _stash_categories() {
     header "snowfox stash"
@@ -124,16 +124,21 @@ _stash_category() {
     case "$cat" in
         browser) _stash_browser ;;
         addons)  _stash_list_addons ;;
-        media)   apt-cache search '^(mpv|vlc|gimp|obs-studio|yt-dlp)' 2>/dev/null | while IFS=' - ' read -r p d; do row "$p" "$d"; done ;;
-        office)  apt-cache search '^(libreoffice|onlyoffice)' 2>/dev/null | while IFS=' - ' read -r p d; do row "$p" "$d"; done ;;
-        dev)     apt-cache search '^(vscodium|geany|git)$' 2>/dev/null | while IFS=' - ' read -r p d; do row "$p" "$d"; done ;;
-        privacy) apt-cache search '^(tor|torsocks|librewolf)' 2>/dev/null | while IFS=' - ' read -r p d; do row "$p" "$d"; done ;;
-        games)   apt-cache search '^(steam|gamemode|mangohud)' 2>/dev/null | while IFS=' - ' read -r p d; do row "$p" "$d"; done ;;
-        *) err "unknown category: $cat"; return "${SNOWFOX_EXIT_ERROR:-1}" ;;
+        media)   apt-cache search '^(mpv|vlc|gimp|obs-studio|yt-dlp)' 2>/dev/null \
+                     | while IFS=' - ' read -r p d; do row "$p" "$d"; done ;;
+        office)  apt-cache search '^(libreoffice|onlyoffice)' 2>/dev/null \
+                     | while IFS=' - ' read -r p d; do row "$p" "$d"; done ;;
+        dev)     apt-cache search '^(vscodium|geany|git)$' 2>/dev/null \
+                     | while IFS=' - ' read -r p d; do row "$p" "$d"; done ;;
+        privacy) apt-cache search '^(tor|torsocks|librewolf)' 2>/dev/null \
+                     | while IFS=' - ' read -r p d; do row "$p" "$d"; done ;;
+        games)   apt-cache search '^(steam|gamemode|mangohud)' 2>/dev/null \
+                     | while IFS=' - ' read -r p d; do row "$p" "$d"; done ;;
+        *)       err "unknown category: $cat"; return "${SNOWFOX_EXIT_ERROR:-1}" ;;
     esac
 }
 
-# ── Listing & Inspection ────────────────────────────────────
+# ── Listing & Inspection ─────────────────────────────────────
 
 _stash_list_addons() {
     header "snowfox stash addons"
@@ -212,8 +217,8 @@ _stash_info() {
             local DESCRIPTION="" VERSION="" INSTALLED_AT=""
             # shellcheck disable=SC1090
             source "$_STASH_STATE_DIR/${pkg_name}.meta"
-            [[ -n "$DESCRIPTION" ]]  && row "desc" "$DESCRIPTION"
-            [[ -n "$VERSION" ]]      && row "version" "$VERSION"
+            [[ -n "$DESCRIPTION" ]]  && row "desc"      "$DESCRIPTION"
+            [[ -n "$VERSION" ]]      && row "version"   "$VERSION"
             [[ -n "$INSTALLED_AT" ]] && row "installed" "$INSTALLED_AT"
             row_dot "status" ok "installed"
         elif command -v "$pkg_name" >/dev/null 2>&1; then
@@ -230,7 +235,7 @@ _stash_info() {
         /^Version:/        {print "  version:  " $2}
         /^Installed-Size:/ {print "  size:     " $2 " KB"}
         /^Description:/    {found=1; print "  desc:     " substr($0,14); next}
-        found && /^ /     {print "            " substr($0,2)}
+        found && /^ /      {print "            " substr($0,2)}
     ' | head -n 20
 }
 
@@ -374,124 +379,95 @@ _stash_install_repo() {
         version="${VERSION:-$version}"
     fi
 
-    cat > "$_STASH_STATE_DIR/${pkg_name}.meta" <<EOF ! " "$PKG_NAME" "$_STASH_BIN_DIR/$pkg_name" "$_STASH_PLUGIN_DIR/${cmd_name}.sh" "$_STASH_STATE_DIR" "$_STASH_STATE_DIR"/*.meta; "$confirm"="~" "$meta" "$meta_file" "$pkg_name "$pkg_name" "$src_dir" "$src_dir/uninstall.sh" "${SNOWFOX_EXIT_ERROR:-1}" "${_SNOWFOX_CLI_HELP_LOADED:-}" "aborted"; "no "remove "removed "run: "running "snowfox "uninstall.sh "unregistered "update" #="===========================================================" #!/usr/bin/env ### $_STASH_BIN_DIR/$pkg_name" $_STASH_PLUGIN_DIR/${cmd_name}.sh" $cmd_name" $count $pkg_name $pkg_name" $pkg_name..." $src_dir" $target" $target")" && ( (Dynamische (all (binary, ) + +x --- -d -e -eq -f -n -rf -rp -x 0 0; 1)) 1. 2 2. 3. CLI: CMD_NAME DESCRIPTION="$description" EOF Hilfe-Sektion) INSTALLED_AT="$(date -Iseconds)" PKG_NAME REPO_URL="$repo_url" Run SRC_DIR SnowFox SnowFoxOS Standard VERSION="$version" [[ [y/N] ]] ]]; ^[Yy]$ _stash_export_env _stash_install_repo _stash_remove_repo() _stash_require_root _stash_update_all_repos() ``` ```bash `cli/help.sh` add-ons add-ons)" and bash cd chmod cleanup cmd_name="${CMD_NAME:-$cmd_name}" completely? confirm continue count="$((count" dir, disable="SC1090" do done err fi for header help hook hook, if in info installed installed" is local managed meta meta) meta_file="$_STASH_STATE_DIR/${pkg_name}.meta" non-zero" not ok own pkg_name="${resolved%%|*}" plugin provided read registered" registry remove repo's resolved="$(_stash_resolve_repo " return returned rm shellcheck snowfox source src_dir="${SRC_DIR:-$src_dir}" stash target="$1" then uninstall.sh update v4 warn { || } —>/dev/null || true; fi
-_SNOWFOX_CLI_HELP_LOADED=1
+    # 6. Write registry entry
+    cat > "$_STASH_STATE_DIR/${pkg_name}.meta" <<EOF
+PKG_NAME="$pkg_name"
+CMD_NAME="$cmd_name"
+DESCRIPTION="$description"
+VERSION="$version"
+REPO_URL="$repo_url"
+SRC_DIR="$src_dir"
+INSTALLED_AT="$(date -Iseconds)"
+EOF
 
-cmd_help() {
-    printf '\n'
-    printf '%s%s  SnowFoxOS v4%s\n' "$ACCENT" "$BOLD" "$RESET"
-    printf '%s  snowfox CLI%s\n\n' "$FG_DIM" "$RESET"
-
-    _help_group() {
-        printf '  %s%s%s%s\n' "$ACCENT" "$BOLD" "$1" "$RESET"
-        printf '  %s%s%s\n' "$FG_DIM" "$(printf '─%.0s' $(seq 1 46))" "$RESET"
-    }
-    _help_item() {
-        printf '  %s%-32s%s %s%s%s\n' "$FG" "$1" "$RESET" "$FG_DIM" "$2" "$RESET"
-    }
-
-    _help_group "System"
-    _help_item "snowfox status [battery]"     "System overview / battery details"
-    _help_item "snowfox update"               "Update system & CLI"
-    _help_item "snowfox profile <name>"       "balanced · performance · battery · privacy"
-    _help_item "snowfox doctor"               "Diagnostics"
-    _help_item "snowfox reset"                "Factory reset"
-    printf '\n'
-
-    _help_group "Hardware & Privacy"
-    _help_item "snowfox gpu"                  "GPU information"
-    _help_item "snowfox kill <mic|cam|all|restore>" "Hardware kill switches"
-    _help_item "snowfox air <on|off|status>"  "Disable wireless interfaces"
-    _help_item "snowfox audit [live]"         "Active network connections"
-    printf '\n'
-
-    _help_group "Media"
-    _help_item "snowfox stream <query|URL>"   "Stream video/audio via mpv"
-    _help_item "snowfox download <URL>"       "Download video/audio"
-    _help_item "snowfox fetch <URL>"          "High-speed download (16 connections)"
-    printf '\n'
-
-    _help_group "Desktop"
-    _help_item "snowfox auto <list|enable|disable>" "Manage autostart entries"
-    _help_item "snowfox layout <tiling|floating>"   "Switch window mode"
-    _help_item "snowfox web <add|list|open|remove>" "Manage WebApps"
-    printf '\n'
-
-    _help_group "Theme"
-    _help_item "snowfox theme"                "List themes with swatches"
-    _help_item "snowfox theme <name>"         "Apply a theme"
-    _help_item "snowfox theme show [name]"    "Show all colors of a theme"
-    _help_item "snowfox theme gui"            "Rofi theme picker"
-    _help_item "snowfox theme color <token>"  "Print a single color value"
-    _help_item "snowfox theme check"          "Validate theme files"
-    _help_item "snowfox theme reset"          "Back to default (nightfox)"
-    _help_item "snowfox wallpaper"            "Wallpaper selector"
-    _help_item "snowfox wallpaper auto <img>" "Generate theme from image"
-    printf '\n'
-
-    _help_group "Stash — Package & Add-on Manager"
-    _help_item "snowfox stash"                "Show categories"
-    _help_item "snowfox stash <category>"     "List packages in category"
-    _help_item "snowfox stash find <query>"   "Search apt"
-    _help_item "snowfox stash install <target>" "Install apt pkg or snowfox-* repo"
-    _help_item "snowfox stash update [addon]" "Update installed SnowFox add-ons"
-    _help_item "snowfox stash addons"         "List installed SnowFox add-ons"
-    _help_item "snowfox stash list"           "List all installed apps & add-ons"
-    _help_item "snowfox stash remove <target>" "Remove apt pkg or snowfox-* add-on"
-    printf '\n'
-
-    _help_group "Settings"
-    _help_item "snowfox set"                  "Terminal settings overview"
-    _help_item "snowfox set gui"              "Rofi settings menu"
-    _help_item "snowfox bt <on|off|toggle>"   "Bluetooth control"
-    _help_item "snowfox kb <layout>"          "Keyboard layout"
-    _help_item "snowfox lang <locale>"        "System language"
-    _help_item "snowfox tz <zone>"            "Timezone"
-    _help_item "snowfox user <passwd|add|del>" "User management"
-    _help_item "snowfox def <set> <key> <val>" "Default applications"
-    printf '\n'
-
-    _help_group "Snapshots"
-    _help_item "snowfox snap save [name]"     "Save current config"
-    _help_item "snowfox snap restore <id>"    "Restore a snapshot"
-    _help_item "snowfox snap diff <id>"       "Compare snapshot to current"
-    _help_item "snowfox snap delete <id>"     "Delete a snapshot"
-    printf '\n'
-
-    # ── Dynamic Add-ons section (auto-discovered from stash) ──
-    local state_dir="/var/lib/snowfox/stash"
-    local bin_dir="/usr/local/bin"
-    local has_addons=0
-
-    if compgen -G "$state_dir/*.meta" >/dev/null 2>&1 || compgen -G "$bin_dir/snowfox-*" >/dev/null 2>&1; then
-        _help_group "Installed Add-ons"
-
-        if [[ -d "$state_dir" ]]; then
-            for meta in "$state_dir"/*.meta; do
-                [[ -f "$meta" ]] || continue
-                has_addons=1
-                local PKG_NAME="" CMD_NAME="" DESCRIPTION=""
-                # shellcheck disable=SC1090
-                source "$meta"
-                local cmd_label="snowfox ${CMD_NAME:-${PKG_NAME#snowfox-}}"
-                _help_item "$cmd_label" "${DESCRIPTION:-Installed via stash ($PKG_NAME)}"
-            done
-        fi
-
-        for bin in "$bin_dir"/snowfox-*; do
-            [[ -x "$bin" ]] || continue
-            local bname
-            bname="$(basename "$bin")"
-            if [[ ! -f "$state_dir/${bname}.meta" ]]; then
-                has_addons=1
-                _help_item "snowfox ${bname#snowfox-}" "External add-on ($bname)"
-            fi
-        done
-
-        [[ $has_addons -eq 1 ]] && printf '\n'
+    # 7. Source optional plugin hook provided by the repo
+    if [[ -f "$src_dir/plugin.sh" ]]; then
+        info "loading plugin hook for $pkg_name..."
+        # shellcheck disable=SC1090
+        source "$src_dir/plugin.sh" || warn "plugin.sh returned non-zero"
     fi
 
-    divider
-    info "snowfox <command> --help  for details on a command"
-    printf '\n'
+    ok "$pkg_name installed  →  snowfox $cmd_name"
+}
+
+# ── Remove a Modular Repo Add-on ────────────────────────────
+
+_stash_remove_repo() {
+    local target="$1"
+    _stash_require_root "remove $target" || return "${SNOWFOX_EXIT_ERROR:-1}"
+
+    local resolved pkg_name
+    resolved="$(_stash_resolve_repo "$target")"
+    pkg_name="${resolved%%|*}"
+
+    local src_dir="$_STASH_SRC_BASE/$pkg_name"
+    local meta_file="$_STASH_STATE_DIR/${pkg_name}.meta"
+
+    # Reload cmd_name from stored meta so we can clean up the plugin file
+    local cmd_name="${pkg_name#snowfox-}"
+    if [[ -f "$meta_file" ]]; then
+        local CMD_NAME=""
+        # shellcheck disable=SC1090
+        source "$meta_file"
+        cmd_name="${CMD_NAME:-$cmd_name}"
+        src_dir="${SRC_DIR:-$src_dir}"
+    fi
+
+    header "snowfox stash remove $pkg_name"
+
+    local confirm
+    read -rp "Remove $pkg_name completely? [y/N] " confirm
+    [[ "$confirm" =~ ^[Yy]$ ]] || { info "aborted"; return 0; }
+
+    # 1. Run repo's own uninstall hook if provided
+    if [[ -f "$src_dir/uninstall.sh" ]]; then
+        info "running uninstall.sh for $pkg_name..."
+        _stash_export_env "$pkg_name" "$src_dir"
+        ( cd "$src_dir" && bash uninstall.sh ) || warn "uninstall.sh returned non-zero"
+    fi
+
+    # 2. Remove managed binary and plugin
+    rm -f "$_STASH_BIN_DIR/$pkg_name"
+    rm -f "$_STASH_PLUGIN_DIR/${cmd_name}.sh"
+
+    # 3. Remove source directory and registry entry
+    rm -rf "$src_dir"
+    rm -f  "$meta_file"
+
+    ok "$pkg_name removed"
+}
+
+# ── Update All Modular Repo Add-ons ─────────────────────────
+
+_stash_update_all_repos() {
+    header "snowfox stash update — all add-ons"
+    local count=0
+
+    if [[ ! -d "$_STASH_STATE_DIR" ]]; then
+        info "no managed add-ons installed"
+        return 0
+    fi
+
+    for meta in "$_STASH_STATE_DIR"/*.meta; do
+        [[ -f "$meta" ]] || continue
+        local PKG_NAME="" REPO_URL=""
+        # shellcheck disable=SC1090
+        source "$meta"
+        [[ -z "$PKG_NAME" ]] && continue
+        info "update $PKG_NAME..."
+        _stash_install_repo "$PKG_NAME"
+        count=$((count + 1))
+    done
+
+    [[ $count -eq 0 ]] && info "no managed add-ons installed"
 }
