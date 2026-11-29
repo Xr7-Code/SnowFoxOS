@@ -77,6 +77,7 @@ _status_battery() {
     local cap status
     cap=$(cat "/sys/class/power_supply/$bat/capacity" 2>/dev/null || echo 0)
     status=$(cat "/sys/class/power_supply/$bat/status"  2>/dev/null || echo Unknown)
+    [[ "$cap" =~ ^[0-9]+$ ]] || cap=0
     row "Capacity" "$cap%"
     row "Status"   "$status"
     bar "$cap" 100
@@ -85,9 +86,14 @@ _status_battery() {
     if [[ -r "/sys/class/power_supply/$bat/energy_full" ]] \
        && [[ -r "/sys/class/power_supply/$bat/energy_full_design" ]]; then
         local full design
-        full=$(cat "/sys/class/power_supply/$bat/energy_full")
-        design=$(cat "/sys/class/power_supply/$bat/energy_full_design")
-        [[ "$design" -gt 0 ]] && health=$(( full * 100 / design ))
+        full=$(cat "/sys/class/power_supply/$bat/energy_full" 2>/dev/null || echo 0)
+        design=$(cat "/sys/class/power_supply/$bat/energy_full_design" 2>/dev/null || echo 0)
+        [[ "$full" =~ ^[0-9]+$ ]]   || full=0
+        [[ "$design" =~ ^[0-9]+$ ]] || design=0
+        if (( design > 0 )); then
+            health=$(( full * 100 / design ))
+            (( health > 100 )) && health=100
+        fi
     fi
     row "Health" "${health}%"
 }

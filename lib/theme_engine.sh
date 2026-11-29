@@ -24,12 +24,33 @@ CONFIG_ROOT="${CONFIG_ROOT:-${TARGET_HOME:-$HOME}/.config}"
 #  Theme loading & derivation
 # ============================================================
 
+_theme_reset_state() {
+    # Unset every THEME_* variable from a previous load in the same shell,
+    # otherwise optional keys of theme A silently leak into theme B and
+    # block the ":=" defaults of the derivation functions.
+    local k
+    if [[ -n "${__THEME_KEYS:-}" ]]; then
+        for k in $__THEME_KEYS; do unset "THEME_$k"; done
+    fi
+    __THEME_KEYS=""
+    local derived=(
+        TERM_BG TERM_FG TERM_CURSOR
+        STATUS_GREEN STATUS_YELLOW STATUS_RED STATUS_ORANGE
+        BG_HOVER BORDER TOOLTIP_BG TOOLTIP_FG LINK
+        ICON_COLOR ICON_THEME GTK_THEME GTK_CURSOR
+    )
+    for k in "${derived[@]}"; do unset "THEME_$k"; done
+    local i
+    for i in {0..15}; do unset "THEME_TERM_COLOR$i"; done
+}
+
 theme_load() {
     local file="$1"
     [[ -r "$file" ]] || { echo "theme_load: cannot read $file" >&2; return 1; }
+    _theme_reset_state
 
     local line key val
-    while IFS= read -r line; do
+    while IFS= read -r line || [[ -n "$line" ]]; do
         [[ "$line" =~ ^[[:space:]]*# ]] && continue
         [[ "$line" =~ ^[[:space:]]*$ ]] && continue
 
@@ -39,7 +60,18 @@ theme_load() {
             val="${val%"${val##*[![:space:]]}"}"
             key="${key//./_}"
             key="${key^^}"
+            # Theme files can come from external stash packages — values are
+            # interpolated verbatim into generated configs, so reject anything
+            # that could inject lines, quotes or shell/expansion syntax.
+            if [[ -z "$val" ]] \
+               || [[ "$val" =~ [\"\'\`\$\;\\] ]] \
+               || [[ "$val" == *$'\n'* ]] || [[ "$val" == *$'\r'* ]] \
+               || [[ "$val" =~ [[:cntrl:]] ]]; then
+                echo "theme_load: unsafe or empty value for '$key' in $file" >&2
+                return 1
+            fi
             export "THEME_${key}=${val}"
+            __THEME_KEYS="${__THEME_KEYS:+$__THEME_KEYS }${key}"
         fi
     done < "$file"
 
@@ -467,9 +499,6 @@ EOF
 # ============================================================
 
 _render_gtk_settings() {
-    # NOTE: no [Settings] header here — the base template already provides it.
-    # _render_block appends inside the existing section; a second [Settings]
-    # header would create a duplicate group that GLib silently ignores.
     local f="$1"
     local dark_flag=0
     [[ "${THEME_DARK}" == "true" ]] && dark_flag=1
@@ -483,7 +512,27 @@ gtk-cursor-theme-size=24
 gtk-application-prefer-dark-theme=${dark_flag}
 EOF
 )
-    _render_block "$f" "# BEGIN SNOWFOX PALETTE" "# END SNOWFOX PALETTE" "$content"
+    if grep -qF "# BEGIN SNOWFOX PALETTE" "$f" 2>/dev/null; then
+        _render_block "$f" "# BEGIN SNOWFOX PALETTE" "# END SNOWFOX PALETTE" "$content"
+        return 0
+    fi
+
+    # No markers yet: _render_block would append at end of file, which lands
+    # outside [Settings] whenever later sections exist. GTK then silently
+    # ignores the keys. Insert the block directly after the [Settings] header,
+    # or create the section when the file has none.
+    local block="# BEGIN SNOWFOX PALETTE"$'\n'"$content"$'\n'"# END SNOWFOX PALETTE"
+    local tmp="$f.tmp.$$"
+    if grep -q '^\[Settings\]' "$f" 2>/dev/null; then
+        awk -v block="$block" '
+            /^\[Settings\]/ && !done { print; print block; done=1; next }
+            { print }
+            END { exit !done }
+        ' "$f" > "$tmp" && mv "$tmp" "$f" || { rm -f "$tmp"; return 1; }
+    else
+        { cat "$f"; echo "[Settings]"; echo "$block"; } > "$tmp" \
+            && mv "$tmp" "$f" || { rm -f "$tmp"; return 1; }
+    fi
 }
 
 # ============================================================
@@ -1079,6 +1128,13 @@ theme_apply() {
 
         # dunst: SIGUSR2 reloads the config file
         pkill -USR2 -x dunst 2>/dev/null || true
+    fi
+
+    # i3: the palette block (set $accent …, client.focused …) is only read
+    # when i3 re-parses its config — without a reload the new window colors
+    # would not take effect until the user reloads manually.
+    if command -v i3-msg >/dev/null 2>&1; then
+        i3-msg reload >/dev/null 2>&1 || true
     fi
     return 0
 }
