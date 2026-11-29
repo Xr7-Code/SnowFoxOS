@@ -23,12 +23,16 @@ static long now_ms(void) {
 }
 
 int launcher_run(const char *exec_cmd, int slot_index) {
-    if (!exec_cmd || slot_index < 0 || slot_index >= MAX_SLOTS) return -1;
+    if (!exec_cmd || slot_index < 0) return -1;
     long t = now_ms();
-    if (last_ms[slot_index] && (t - last_ms[slot_index]) < DEBOUNCE_MS) {
-        return 0;
+    /* Debounce nur fuer die getrackten Slots; Entries jenseits von
+     * MAX_SLOTS (der Auto-Scan kann mehr liefern) starten trotzdem. */
+    if (slot_index < MAX_SLOTS) {
+        if (last_ms[slot_index] && (t - last_ms[slot_index]) < DEBOUNCE_MS) {
+            return 0;
+        }
+        last_ms[slot_index] = t;
     }
-    last_ms[slot_index] = t;
 
     pid_t pid = fork();
     if (pid < 0) return -1;

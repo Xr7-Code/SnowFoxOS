@@ -27,12 +27,18 @@ foxdock is to keep the process footprint tiny.
   `/usr/share/applications` with a minimal `.desktop` parser
   (Name/Icon/Exec/NoDisplay only — no GLib). This avoids
   duplicate icons and keeps the user's file authoritative.
+- Sets `WM_CLASS` to `FoxDock`/`FoxDock` so the documented i3 rule
+  actually matches:
+  `for_window [class="FoxDock"] border none, sticky enable`.
 - Registers `_NET_WM_STRUT_PARTIAL` on the left edge so i3
   reserves space automatically. This is the primary mechanism;
   no i3 `for_window` rule is required for the space reservation.
   The plan still recommends the sticky rule for cross-workspace
   visibility:
   `for_window [class="FoxDock"] border none, sticky enable`.
+- Click and hover hit-testing only counts the icon tiles themselves
+  (`[padding + i*(icon_size+padding), +icon_size)`); clicks in the
+  padding gaps or in the empty space below the last icon do nothing.
 
 ## SIGHUP contract (theme live-reload)
 
@@ -59,21 +65,46 @@ If the palette file is absent at startup, foxdock initialises
 with zeroed pixel values (black background) and stays alive.
 It is a comfort feature, not a critical component.
 
+## Icon themes
+
+The `icon_theme` key of `palette.conf` selects the icon theme
+(default `Papirus-Dark`). Icon lookup order: the configured
+theme (`48x48`, `32x32`, `scalable` under
+`/usr/share/icons/<theme>/apps`), then hicolor, then
+`/usr/share/pixmaps`. Absolute icon paths in `dock.conf` or
+`.desktop` files are used as-is. The value is sanitized: path
+separators, `;` and control characters are rejected, and the
+name is capped at 63 bytes.
+
+## Tooltip
+
+Hovering an icon for 500 ms (`TOOLTIP_DELAY_MS` in `main.c`)
+shows the entry name in a tooltip window to the right of the
+dock (`_NET_WM_WINDOW_TYPE_TOOLTIP`, accent border). The tooltip
+follows palette reloads; hiding is automatic on leave, click or
+reload.
+
+## Event loop
+
+The main loop blocks in `poll()` on the X connection instead of
+spin-polling at a fixed rate, so an idle dock produces no
+recurring wakeups. The poll only carries a timeout while a
+tooltip trigger is pending. Signals (SIGHUP/SIGTERM/SIGINT/
+SIGUSR1) interrupt `poll()` and are handled at the top of the
+loop.
+
+## Debugging
+
+Set `FOXDOCK_DEBUG=1` to enable per-event logging (motion,
+enter/leave, tooltip internals). Without it the only output is
+the startup summary, so `.xsession-errors` stays clean.
+
 ## Build
 
     make
     sudo make install
 
 Requires `libx11-dev` and `libimlib2-dev`.
-
-## Known issues (v4.0)
-
-- **Tooltip is not wired up.** `draw_tooltip()` in `draw.c` is
-  complete and functional, but the main event loop in `main.c`
-  does not call it. Wiring it up needs a ~500 ms hover timer so
-  it does not flicker while the mouse moves across the dock.
-  Planned for v4.1. In v4.0 the dock shows only the hover
-  inversion, no tooltip text.
 
 ## Not in v4.0
 

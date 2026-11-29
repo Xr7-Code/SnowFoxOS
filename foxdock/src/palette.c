@@ -13,6 +13,7 @@ typedef struct {
     char bg[8], bg2[8], fg[8], fg_dim[8];
     char accent[8], accent2[8], accent3[8];
     char status_green[8], status_yellow[8], status_red[8], status_orange[8];
+    char icon_theme[64];
     int  dark;
 } RawPalette;
 
@@ -28,6 +29,20 @@ static int copy_color(const char *src, char *dst, size_t dstsz) {
     if (strlen(src) != 7 || src[0] != '#') return -1;
     for (int i = 1; i < 7; i++) {
         if (!isxdigit((unsigned char)src[i])) return -1;
+    }
+    snprintf(dst, dstsz, "%s", src);
+    return 0;
+}
+
+static int copy_icon_theme(const char *src, char *dst, size_t dstsz) {
+    size_t n = strlen(src);
+    if (n == 0 || n >= dstsz) return -1;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)src[i];
+        /* Keine Pfade, Keine Kontrollzeichen: icon_theme landet in
+         * Pfad-Templates wie /usr/share/icons/<theme>/... */
+        if (c == '/' || c == '\\' || c == ';' || c < 0x20 || c == 0x7f)
+            return -1;
     }
     snprintf(dst, dstsz, "%s", src);
     return 0;
@@ -50,6 +65,7 @@ static int parse_raw(const char *path, RawPalette *r) {
     copy_color("#D4B86A", r->status_yellow, sizeof(r->status_yellow));
     copy_color("#C96A6A", r->status_red,    sizeof(r->status_red));
     copy_color("#D4956A", r->status_orange, sizeof(r->status_orange));
+    copy_icon_theme("Papirus-Dark", r->icon_theme, sizeof(r->icon_theme));
 
     char line[256];
     while (fgets(line, sizeof(line), f)) {
@@ -82,6 +98,7 @@ static int parse_raw(const char *path, RawPalette *r) {
         else if (!strcmp(key, "status_yellow")) copy_color(val, r->status_yellow,sizeof(r->status_yellow));
         else if (!strcmp(key, "status_red"))    copy_color(val, r->status_red,   sizeof(r->status_red));
         else if (!strcmp(key, "status_orange")) copy_color(val, r->status_orange,sizeof(r->status_orange));
+        else if (!strcmp(key, "icon_theme"))    copy_icon_theme(val, r->icon_theme, sizeof(r->icon_theme));
     }
     fclose(f);
     return 0;
@@ -110,5 +127,6 @@ int palette_reload(Display *dpy, int screen, const char *path, Palette *out) {
     out->status_yellow  = hex_to_pixel(dpy, screen, r.status_yellow);
     out->status_red     = hex_to_pixel(dpy, screen, r.status_red);
     out->status_orange  = hex_to_pixel(dpy, screen, r.status_orange);
+    snprintf(out->icon_theme, sizeof(out->icon_theme), "%s", r.icon_theme);
     return 0;
 }

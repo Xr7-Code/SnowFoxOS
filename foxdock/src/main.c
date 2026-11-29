@@ -15,6 +15,7 @@
 #include <unistd.h>
 #include <signal.h>
 #include <time.h>
+#include <poll.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 
@@ -40,6 +41,26 @@ static long now_ms(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
     return (long)ts.tv_sec * 1000L + ts.tv_nsec / 1000000L;
+}
+
+/* Debug-Logging nur wenn FOXDOCK_DEBUG gesetzt ist; ohne das mueellt
+ * jede Mausbewegung .xsession-errors voll. */
+static int dbg_enabled(void) {
+    static int cached = -1;
+    if (cached < 0) cached = (getenv("FOXDOCK_DEBUG") != NULL);
+    return cached;
+}
+
+/* Exakter Treffertest: nur echte Icon-Kacheln zaehlen, nicht die
+ * Padding-Luecken dazwischen oder den Leerraum unter dem letzten Icon. */
+static int hit_index(const DockConfig *cfg, int y) {
+    int step = cfg->icon_size + cfg->padding;
+    int rel  = y - cfg->padding;
+    if (rel < 0) return -1;
+    int idx    = rel / step;
+    int offset = rel % step;
+    if (idx >= cfg->n_entries || offset >= cfg->icon_size) return -1;
+    return idx;
 }
 
 static char *palette_path(void) {
@@ -136,6 +157,12 @@ int main(void) {
                                CWBorderPixel | CWEventMask,
                                &attrs);
     XStoreName(dpy, win, "FoxDock");
+    /* WM_CLASS setzen: ohne ihn matcht die dokumentierte i3-Regel
+     * for_window [class="FoxDock"] ... nicht. */
+    XClassHint ch;
+    ch.res_name  = (char *)"FoxDock";
+    ch.res_class = (char *)"FoxDock";
+    XSetClassHint(dpy, win, &ch);
 
     apply_rounded_corners(dpy, win, width, height, CORNER_RADIUS);
 
@@ -173,17 +200,16 @@ int main(void) {
                     tooltip_idx = -1;
                     draw_tooltip_hide(&draw);
                 }
-                int y = ev.xbutton.y;
-                int idx = (y - cfg.padding) / (cfg.icon_size + cfg.padding);
+                int idx = hit_index(&cfg, ev.xbutton.y);
                 if (idx >= 0 && idx < cfg.n_entries) {
                     launcher_run(cfg.entries[idx].exec, idx);
                 }
             } else if (ev.type == MotionNotify) {
-                int y = ev.xmotion.y;
-                int idx = (y - cfg.padding) / (cfg.icon_size + cfg.padding);
-                if (idx < 0 || idx >= cfg.n_entries) idx = -1;
+                int idx = hit_index(&cfg, ev.xmotion.y);
 
-                fprintf(stderr, "motion y=%d idx=%d hover=%d\n", y, idx, hover);
+                if (dbg_enabled())
+                    fprintf(stderr, "motion y=%d idx=%d hover=%d\n",
+                            ev.xmotion.y, idx, hover);
 
                 if (idx != hover) {
                     hover = idx;
@@ -199,10 +225,10 @@ int main(void) {
                 if (ev.xcrossing.mode != NotifyNormal ||
                     ev.xcrossing.detail == NotifyInferior)
                     continue;
-                int y = ev.xcrossing.y;
-                int idx = (y - cfg.padding) / (cfg.icon_size + cfg.padding);
-                if (idx < 0 || idx >= cfg.n_entries) idx = -1;
-                fprintf(stderr, "enter y=%d idx=%d hover=%d\n", y, idx, hover);
+                int idx = hit_index(&cfg, ev.xcrossing.y);
+                if (dbg_enabled())
+                    fprintf(stderr, "enter y=%d idx=%d hover=%d\n",
+                            ev.xcrossing.y, idx, hover);
                 if (idx != hover) {
                     hover = idx;
                     draw.hover_index = hover;
@@ -213,7 +239,8 @@ int main(void) {
                 if (ev.xcrossing.mode != NotifyNormal ||
                     ev.xcrossing.detail == NotifyInferior)
                     continue;
-                fprintf(stderr, "leave hover=%d\n", hover);
+                if (dbg_enabled())
+                    fprintf(stderr, "leave hover=%d\n", hover);
                 if (hover != -1) {
                     hover = -1;
                     draw.hover_index = -1;
@@ -226,8 +253,9 @@ int main(void) {
 
         if (hover >= 0 && tooltip_idx != hover &&
             now_ms() - hover_since >= TOOLTIP_DELAY_MS) {
-            fprintf(stderr, "tooltip trigger: hover=%d tooltip_idx=%d elapsed=%ldms\n",
-                    hover, tooltip_idx, now_ms() - hover_since);
+            if (dbg_enabled())
+                fprintf(stderr, "tooltip trigger: hover=%d tooltip_idx=%d elapsed=%ldms\n",
+                        hover, tooltip_idx, now_ms() - hover_since);
             tooltip_idx = hover;
             draw_tooltip(&draw, &cfg, hover, y_pos);
         }
@@ -239,6 +267,7 @@ int main(void) {
                 pal      = new_pal;
                 draw.pal = pal;
                 XSetWindowBackground(dpy, win, pal.bg);
+                draw_tooltip_border(&draw, pal.accent);
                 if (tooltip_idx != -1) {
                     tooltip_idx = -1;
                     draw_tooltip_hide(&draw);
@@ -249,7 +278,19 @@ int main(void) {
         if (g_repaint) { g_repaint = 0; draw_repaint(&draw, &cfg); }
         if (g_quit)    { running = 0; }
 
-        usleep(50000);
+        /* Blockierend auf X-Events oder Signale warten; ein fester
+         * usleep-Poll wuerde 20x/s Dauer-Wakeups erzeugen.  Timeout nur
+         * solange ein Tooltip-Trigger pending ist (Restzeit bis zum
+         * Delay).  Signale unterbrechen poll() mit EINTR, die Flags
+         * werden am Schleifenanfang geprueft. */
+        int timeout_ms = -1;
+        if (hover >= 0 && tooltip_idx != hover) {
+            long remain = TOOLTIP_DELAY_MS - (now_ms() - hover_since);
+            timeout_ms  = (remain > 0) ? (int)remain : 0;
+        }
+        struct pollfd pfd = { .fd = ConnectionNumber(dpy), .events = POLLIN };
+        int poll_rc = poll(&pfd, 1, timeout_ms);
+        (void)poll_rc;
     }
 
     draw_tooltip_hide(&draw);

@@ -7,6 +7,12 @@
 #include <string.h>
 #include <X11/Xatom.h>
 
+static int dbg_enabled(void) {
+    static int cached = -1;
+    if (cached < 0) cached = (getenv("FOXDOCK_DEBUG") != NULL);
+    return cached;
+}
+
 static Window       tip_win  = 0;
 static GC           tip_gc   = 0;
 static XFontStruct *tip_font = NULL;
@@ -39,19 +45,29 @@ static void draw_background(DockDraw *d) {
                    (unsigned)d->width, (unsigned)d->height);
 }
 
-static int resolve_icon_path(const char *icon, char *out, size_t outsz) {
+static int resolve_icon_path(const DockDraw *d, const char *icon, char *out, size_t outsz) {
     if (icon && icon[0] == '/') {
         snprintf(out, outsz, "%s", icon);
         return 0;
     }
-    const char *roots[] = {
-        "/usr/share/icons/hicolor/48x48/apps",
-        "/usr/share/icons/hicolor/32x32/apps",
-        "/usr/share/icons/Papirus-Dark/48x48/apps",
-        "/usr/share/icons/Papirus-Dark/32x32/apps",
-        "/usr/share/pixmaps",
-        NULL
-    };
+    /* Erst das konfigurierte Theme (palette.conf: icon_theme), dann
+     * hicolor und zuletzt das klassische pixmaps-Verzeichnis. */
+    const char *theme = d->pal.icon_theme;
+    char theme_dirs[3][256];
+    const char *roots[8];
+    int n = 0;
+    if (theme && *theme) {
+        snprintf(theme_dirs[0], sizeof(theme_dirs[0]), "/usr/share/icons/%s/48x48/apps", theme);
+        snprintf(theme_dirs[1], sizeof(theme_dirs[1]), "/usr/share/icons/%s/32x32/apps", theme);
+        snprintf(theme_dirs[2], sizeof(theme_dirs[2]), "/usr/share/icons/%s/scalable/apps", theme);
+        roots[n++] = theme_dirs[0];
+        roots[n++] = theme_dirs[1];
+        roots[n++] = theme_dirs[2];
+    }
+    roots[n++] = "/usr/share/icons/hicolor/48x48/apps";
+    roots[n++] = "/usr/share/icons/hicolor/32x32/apps";
+    roots[n++] = "/usr/share/pixmaps";
+    roots[n] = NULL;
     const char *exts[] = { ".png", ".svg", ".xpm", NULL };
     for (int r = 0; roots[r]; r++) {
         for (int e = 0; exts[e]; e++) {
@@ -74,7 +90,7 @@ static void draw_icon(DockDraw *d, const DockEntry *e, int idx, int y) {
     XFillRectangle(d->dpy, d->win, d->gc, x, y, (unsigned)size, (unsigned)size);
 
     char path[1024];
-    if (resolve_icon_path(e->icon, path, sizeof(path)) == 0) {
+    if (resolve_icon_path(d, e->icon, path, sizeof(path)) == 0) {
         imlib_context_set_drawable(d->win);
         Imlib_Image img = imlib_load_image(path);
         if (img) {
@@ -111,8 +127,9 @@ void draw_tooltip(DockDraw *d, const DockConfig *cfg, int idx, int parent_y) {
     if (!text || !*text) text = cfg->entries[idx].exec;
     if (!text || !*text) return;
 
-    fprintf(stderr, "tooltip: idx=%d text='%s' font=%p fg=%#lx bg2=%#lx\n",
-            idx, text, (void*)tip_font, d->pal.fg, d->pal.bg2);
+    if (dbg_enabled())
+        fprintf(stderr, "tooltip: idx=%d text='%s' font=%p fg=%#lx bg2=%#lx\n",
+                idx, text, (void*)tip_font, d->pal.fg, d->pal.bg2);
 
     /* --- Fenster + GC einmalig anlegen -------------------------------
      * Wichtig: _NET_WM_WINDOW_TYPE_TOOLTIP, nicht DOCK.  i3 behandelt
@@ -160,7 +177,7 @@ void draw_tooltip(DockDraw *d, const DockConfig *cfg, int idx, int parent_y) {
         };
         for (int i = 0; font_names[i] && !tip_font; i++) {
             tip_font = XLoadQueryFont(d->dpy, font_names[i]);
-            if (tip_font) {
+            if (tip_font && dbg_enabled()) {
                 fprintf(stderr, "foxdock: tooltip font '%s' loaded\n", font_names[i]);
             }
         }
@@ -180,8 +197,9 @@ void draw_tooltip(DockDraw *d, const DockConfig *cfg, int idx, int parent_y) {
     int w = text_w + 12;
     int h = ascent + descent + 8;
 
-    fprintf(stderr, "  geometry: text_w=%d ascent=%d descent=%d w=%d h=%d\n",
-            text_w, ascent, descent, w, h);
+    if (dbg_enabled())
+        fprintf(stderr, "  geometry: text_w=%d ascent=%d descent=%d w=%d h=%d\n",
+                text_w, ascent, descent, w, h);
 
     if (w != tip_w || h != tip_h) {
         XMoveResizeWindow(d->dpy, tip_win, 0, 0, (unsigned)w, (unsigned)h);
@@ -197,7 +215,8 @@ void draw_tooltip(DockDraw *d, const DockConfig *cfg, int idx, int parent_y) {
     if (y < 0) y = 0;
     XMoveWindow(d->dpy, tip_win, x, y);
 
-    fprintf(stderr, "  position: x=%d y=%d icon_y=%d\n", x, y, icon_y);
+    if (dbg_enabled())
+        fprintf(stderr, "  position: x=%d y=%d icon_y=%d\n", x, y, icon_y);
 
     /* --- Mappen, dann zeichnen ---------------------------------------
      * Erst mappen und synchronisieren, dann zeichnen.  So ist
@@ -213,7 +232,16 @@ void draw_tooltip(DockDraw *d, const DockConfig *cfg, int idx, int parent_y) {
     XDrawString(d->dpy, tip_win, tip_gc, 6, 4 + ascent, text, text_len);
     XSync(d->dpy, False);
 
-    fprintf(stderr, "  drew at y=%d w=%d h=%d\n", 4 + ascent, w, h);
+    if (dbg_enabled())
+        fprintf(stderr, "  drew at y=%d w=%d h=%d\n", 4 + ascent, w, h);
+}
+
+/* Border-Farbe des Tooltip-Fensters nach einem Palette-Reload
+ * nachziehen (tip_win existiert evtl. noch nicht -> no-op). */
+void draw_tooltip_border(DockDraw *d, unsigned long color) {
+    if (tip_win) {
+        XSetWindowBorder(d->dpy, tip_win, color);
+    }
 }
 
 void draw_tooltip_hide(DockDraw *d) {
