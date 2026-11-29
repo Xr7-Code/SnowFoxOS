@@ -91,6 +91,19 @@ theme (`48x48`, `32x32`, `scalable` under
 separators, `;` and control characters are rejected, and the
 name is capped at 63 bytes.
 
+Raster formats (PNG, XPM) are preferred over SVG: depending on
+the imlib2 build, SVG is either not decodable at all or decodes
+to garbage. If only an SVG exists, it is rasterized once via
+`rsvg-convert`, `inkscape`, `convert` or `magick` (whichever is
+found first) and cached under `~/.cache/foxdock/`; the cache key
+includes size and mtime of the source file. Without a
+rasterizer a placeholder rectangle is drawn instead; SnowFoxOS
+therefore installs `librsvg2-bin`.
+
+With `FOXDOCK_DEBUG=1` each icon logs its resolved file and the
+dimensions imlib2 decoded, plus the reason for any fallback
+(not found / not decodable / degenerate size / no rasterizer).
+
 ## Tooltip
 
 Hovering an icon for 500 ms (`TOOLTIP_DELAY_MS` in `main.c`)
