@@ -1134,8 +1134,16 @@ theme_apply() {
             pkill -x polybar 2>/dev/null || true
         fi
 
-        # dunst: SIGUSR2 reloads the config file
-        pkill -USR2 -x dunst 2>/dev/null || true
+        # dunst: the config file is only parsed at startup. Since dunst 1.6
+        # SIGUSR1/SIGUSR2 only pause/unpause the daemon (the old SIGUSR2
+        # 'reload' meaning is gone), so a restart is the only way to pick up
+        # the freshly rendered dunstrc — otherwise dunst keeps the palette
+        # from when it started.
+        pkill -x dunst 2>/dev/null || true
+        if [[ -n "${DISPLAY:-}" ]] && command -v dunst >/dev/null 2>&1; then
+            sleep 0.3
+            ( setsid dunst >/dev/null 2>&1 & )
+        fi
     fi
 
     # i3: the palette block (set $accent …, client.focused …) is only read
