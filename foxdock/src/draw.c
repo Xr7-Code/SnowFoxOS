@@ -113,17 +113,37 @@ static void draw_icon(DockDraw *d, const DockEntry *e, int idx, int y) {
 
 /* Polybar-Stil: schmale Akzent-Kante an oben, unten und rechts.
  * Links liegt das Dock an der Bildschirmkante an, dort bleibt es
- * kantenlos.  Wird nach den Icons gezeichnet, damit die Kante auch
- * bei kleinen paddings sichtbar bleibt. */
+ * kantenlos.  An den abgerundeten rechten Ecken folgt die Kante
+ * dem Shape-Radius: die Aussenseite der Viertelkreise liegt genau
+ * auf CORNER_RADIUS, damit nichts von der Maske abgeschnitten wird.
+ * Wird nach den Icons gezeichnet, damit die Kante auch bei kleinen
+ * paddings sichtbar bleibt. */
 static void draw_border(DockDraw *d) {
     int b = BORDER_WIDTH;
+    int w = d->width, h = d->height;
+    int r = CORNER_RADIUS;
+    if (r < b || w < 2 * r || h < 2 * r) r = 0;
+
     XSetForeground(d->dpy, d->gc, d->pal.accent);
-    XFillRectangle(d->dpy, d->win, d->gc, 0, 0,
-                   (unsigned)d->width, (unsigned)b);
-    XFillRectangle(d->dpy, d->win, d->gc, 0, d->height - b,
-                   (unsigned)d->width, (unsigned)b);
-    XFillRectangle(d->dpy, d->win, d->gc, d->width - b, 0,
-                   (unsigned)b, (unsigned)d->height);
+    XSetLineAttributes(d->dpy, d->gc, (unsigned)b, LineSolid, CapButt, JoinMiter);
+
+    int x_end = (r > 0) ? w - r + 2 : w - 1;
+    XDrawLine(d->dpy, d->win, d->gc, 0, b / 2, x_end, b / 2);
+    XDrawLine(d->dpy, d->win, d->gc, 0, h - b / 2, x_end, h - b / 2);
+
+    if (r > 0) {
+        int pr = r - b / 2;
+        XDrawArc(d->dpy, d->win, d->gc,
+                 w - 2 * r + b / 2, b / 2, 2 * pr, 2 * pr, 0, 90 * 64);
+        XDrawArc(d->dpy, d->win, d->gc,
+                 w - 2 * r + b / 2, h - 2 * r + b / 2, 2 * pr, 2 * pr,
+                 270 * 64, 90 * 64);
+        XDrawLine(d->dpy, d->win, d->gc, w - b / 2, r, w - b / 2, h - r);
+    } else {
+        XDrawLine(d->dpy, d->win, d->gc, w - 1, b / 2, w - 1, h - b / 2);
+    }
+
+    XSetLineAttributes(d->dpy, d->gc, 0, LineSolid, CapButt, JoinMiter);
 }
 
 void draw_repaint(DockDraw *d, const DockConfig *cfg) {

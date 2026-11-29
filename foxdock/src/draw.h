@@ -5,6 +5,10 @@
 #include "config.h"
 #include "palette.h"
 
+/* Radius der abgerundeten rechten Ecken (Shape-Maske in main.c);
+ * die Border-Außenkante an den Ecken liegt auf diesem Radius. */
+#define CORNER_RADIUS 8
+
 typedef struct {
     Display *dpy;
     int      screen;
