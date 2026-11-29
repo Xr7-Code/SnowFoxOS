@@ -899,10 +899,10 @@ style "snowfox-colors" {
     text[SELECTED]    = "${THEME_ACCENT_FG}"
     text[INSENSITIVE] = "${THEME_FG_DIM}"
 
-    fg[NORMAL]        = "${THEME_FG}"
+    fg[NORMAL]        = "${THEME_ACCENT3_FG}"
     fg[ACTIVE]        = "${THEME_ACCENT3_FG}"
     fg[SELECTED]      = "${THEME_ACCENT_FG}"
-    fg[PRELIGHT]      = "${THEME_BG}"
+    fg[PRELIGHT]      = "${THEME_ACCENT3_FG}"
     fg[INSENSITIVE]   = "${THEME_FG_DIM}"
 
     engine "murrine" {
@@ -920,6 +920,7 @@ style "snowfox-view" = "snowfox-colors" {
     base[SELECTED]    = "${THEME_ACCENT}"
     bg[NORMAL]        = "${THEME_BG}"
     text[NORMAL]      = "${THEME_FG}"
+    fg[NORMAL]        = "${THEME_FG}"
     text[ACTIVE]      = "${THEME_ACCENT3_FG}"
     text[SELECTED]    = "${THEME_ACCENT_FG}"
     fg[ACTIVE]        = "${THEME_ACCENT3_FG}"
@@ -936,6 +937,7 @@ style "snowfox-textview" = "snowfox-colors" {
     base[ACTIVE]      = "${THEME_ACCENT3}"
     base[SELECTED]    = "${THEME_ACCENT}"
     text[NORMAL]      = "${THEME_FG}"
+    fg[NORMAL]        = "${THEME_FG}"
     text[ACTIVE]      = "${THEME_ACCENT3_FG}"
     text[SELECTED]    = "${THEME_ACCENT_FG}"
 }
@@ -986,6 +988,7 @@ style "snowfox-bars" = "snowfox-colors" {
 
 style "snowfox-tabs" = "snowfox-colors" {
     bg[NORMAL]        = "${THEME_BG}"
+    fg[NORMAL]        = "${THEME_FG}"
     bg[ACTIVE]        = "${THEME_BG_HOVER}"
     bg[PRELIGHT]      = "${THEME_BG_HOVER}"
 }
@@ -995,6 +998,7 @@ style "snowfox-entry" = "snowfox-colors" {
     base[ACTIVE]      = "${THEME_ACCENT3}"
     base[SELECTED]    = "${THEME_ACCENT}"
     text[NORMAL]      = "${THEME_FG}"
+    fg[NORMAL]        = "${THEME_FG}"
     text[ACTIVE]      = "${THEME_ACCENT3_FG}"
     text[SELECTED]    = "${THEME_ACCENT_FG}"
 
@@ -1012,8 +1016,8 @@ style "snowfox-widgets" = "snowfox-colors" {
     bg[NORMAL]        = "${THEME_BG_HOVER}"
     bg[PRELIGHT]      = "${THEME_BG_HOVER}"
     bg[ACTIVE]        = "${THEME_ACCENT}"
-    fg[NORMAL]        = "${THEME_FG}"
-    fg[PRELIGHT]      = "${THEME_BG}"
+    fg[NORMAL]        = "${THEME_ACCENT3_FG}"
+    fg[PRELIGHT]      = "${THEME_ACCENT3_FG}"
     fg[ACTIVE]        = "${THEME_ACCENT_FG}"
 
     engine "murrine" {
@@ -1057,10 +1061,10 @@ style "snowfox-menus" = "snowfox-colors" {
     bg[NORMAL]        = "${THEME_BG_HOVER}"
     bg[PRELIGHT]      = "${THEME_ACCENT}"
     bg[SELECTED]      = "${THEME_ACCENT}"
-    fg[NORMAL]        = "${THEME_FG}"
+    fg[NORMAL]        = "${THEME_ACCENT3_FG}"
     fg[PRELIGHT]      = "${THEME_ACCENT_FG}"
     fg[SELECTED]      = "${THEME_ACCENT_FG}"
-    text[NORMAL]      = "${THEME_FG}"
+    text[NORMAL]      = "${THEME_ACCENT3_FG}"
     text[PRELIGHT]    = "${THEME_ACCENT_FG}"
 
     engine "murrine" {
@@ -1072,7 +1076,7 @@ style "snowfox-menus" = "snowfox-colors" {
 
 style "snowfox-tooltip" = "snowfox-colors" {
     bg[NORMAL]        = "${THEME_TOOLTIP_BG}"
-    fg[NORMAL]        = "${THEME_TOOLTIP_FG}"
+    fg[NORMAL]        = "${THEME_ACCENT3_FG}"
 }
 
 class "GtkWidget"                    style "snowfox-colors"
