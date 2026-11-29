@@ -10,6 +10,9 @@
 #   - Registry metadata in:    /var/lib/snowfox/stash/<name>.meta
 #   - Each repo provides its own executable `install.sh` (and
 #     optional `uninstall.sh` / `plugin.sh` / `snowfox.meta`).
+#
+#  Non-interactive installs: set SNOWFOX_ASSUME_YES=1 to skip
+#  confirmation prompts (ask_confirm from utils.sh).
 # ============================================================
 
 if [[ -n "${_SNOWFOX_CLI_STASH_LOADED:-}" ]]; then return 0 2>/dev/null || true; fi
@@ -28,9 +31,9 @@ cmd_stash() {
         list|ls)        _stash_list_installed ;;
         find|search)    _stash_find "${1:-}" ;;
         info)           _stash_info "${1:-}" ;;
-        install|add)    _stash_dispatch_install "${1:-}" ;;
-        update|upgrade) _stash_dispatch_update "${1:-}" ;;
-        remove|rm)      _stash_dispatch_remove "${1:-}" ;;
+        install|add)    _stash_dispatch_install "$@" ;;
+        update|upgrade) _stash_dispatch_update "$@" ;;
+        remove|rm)      _stash_dispatch_remove "$@" ;;
         addons|plugins) _stash_list_addons ;;
         browser)        _stash_browser ;;
         *)              _stash_category "$sub" ;;
@@ -57,6 +60,9 @@ _stash_resolve_repo() {
             # shellcheck disable=SC1090
             source "$_STASH_STATE_DIR/${pkg_name}.meta"
             repo_url="${REPO_URL:-$_STASH_GITHUB_ORG/${pkg_name}.git}"
+            # Do not leak meta variables into the caller's scope
+            # (bash dynamic scoping would shadow locals up the stack).
+            unset PKG_NAME CMD_NAME DESCRIPTION VERSION REPO_URL SRC_DIR INSTALLED_AT
         else
             repo_url="$_STASH_GITHUB_ORG/${pkg_name}.git"
         fi
@@ -124,15 +130,15 @@ _stash_category() {
     case "$cat" in
         browser) _stash_browser ;;
         addons)  _stash_list_addons ;;
-        media)   apt-cache search '^(mpv|vlc|gimp|obs-studio|yt-dlp)' 2>/dev/null \
+        media)   apt-cache search --names-only '^(mpv|vlc|gimp|obs-studio|yt-dlp)$' 2>/dev/null \
                      | while IFS=' - ' read -r p d; do row "$p" "$d"; done ;;
-        office)  apt-cache search '^(libreoffice|onlyoffice)' 2>/dev/null \
+        office)  apt-cache search --names-only '^(libreoffice|onlyoffice)$' 2>/dev/null \
                      | while IFS=' - ' read -r p d; do row "$p" "$d"; done ;;
-        dev)     apt-cache search '^(vscodium|geany|git)$' 2>/dev/null \
+        dev)     apt-cache search --names-only '^(vscodium|geany|git)$' 2>/dev/null \
                      | while IFS=' - ' read -r p d; do row "$p" "$d"; done ;;
-        privacy) apt-cache search '^(tor|torsocks|librewolf)' 2>/dev/null \
+        privacy) apt-cache search --names-only '^(tor|torsocks|librewolf)$' 2>/dev/null \
                      | while IFS=' - ' read -r p d; do row "$p" "$d"; done ;;
-        games)   apt-cache search '^(steam|gamemode|mangohud)' 2>/dev/null \
+        games)   apt-cache search --names-only '^(steam|gamemode|mangohud)$' 2>/dev/null \
                      | while IFS=' - ' read -r p d; do row "$p" "$d"; done ;;
         *)       err "unknown category: $cat"; return "${SNOWFOX_EXIT_ERROR:-1}" ;;
     esac
@@ -153,6 +159,7 @@ _stash_list_addons() {
             source "$meta"
             local cmd_hint="snowfox ${CMD_NAME:-${PKG_NAME#snowfox-}}"
             row_dot "$PKG_NAME" ok "${DESCRIPTION:-$REPO_URL}  [$cmd_hint]"
+            unset PKG_NAME CMD_NAME DESCRIPTION VERSION REPO_URL SRC_DIR INSTALLED_AT
         done
     fi
 
@@ -192,7 +199,7 @@ _stash_find() {
     local query="${1:-}"
     [[ -z "$query" ]] && { err "usage: snowfox stash find <query>"; return "${SNOWFOX_EXIT_ERROR:-1}"; }
     header "snowfox stash find $query"
-    apt-cache search "$query" 2>/dev/null | head -n 30 | while IFS=' - ' read -r pkg desc; do
+    apt-cache search --names-only "$query" 2>/dev/null | head -n 30 | while IFS=' - ' read -r pkg desc; do
         row "$pkg" "$desc"
     done
 }
@@ -221,6 +228,7 @@ _stash_info() {
             [[ -n "$VERSION" ]]      && row "version"   "$VERSION"
             [[ -n "$INSTALLED_AT" ]] && row "installed" "$INSTALLED_AT"
             row_dot "status" ok "installed"
+            unset PKG_NAME CMD_NAME DESCRIPTION VERSION REPO_URL SRC_DIR INSTALLED_AT
         elif command -v "$pkg_name" >/dev/null 2>&1; then
             row_dot "status" ok "installed (unmanaged binary)"
         else
@@ -244,6 +252,10 @@ _stash_info() {
 _stash_dispatch_install() {
     local target="${1:-}"
     [[ -z "$target" ]] && { err "usage: snowfox stash install <pkg|snowfox-name|git-url>"; return "${SNOWFOX_EXIT_ERROR:-1}"; }
+    if [[ -n "${2:-}" ]]; then
+        err "too many arguments: only one target allowed (got: $*)"
+        return "${SNOWFOX_EXIT_ERROR:-1}"
+    fi
 
     if _stash_is_repo_target "$target"; then
         _stash_install_repo "$target"
@@ -254,6 +266,10 @@ _stash_dispatch_install() {
 
 _stash_dispatch_update() {
     local target="${1:-}"
+    if [[ -n "${2:-}" ]]; then
+        err "too many arguments: only one target allowed (got: $*)"
+        return "${SNOWFOX_EXIT_ERROR:-1}"
+    fi
     if [[ -z "$target" ]]; then
         _stash_update_all_repos
     elif _stash_is_repo_target "$target"; then
@@ -267,6 +283,10 @@ _stash_dispatch_update() {
 _stash_dispatch_remove() {
     local target="${1:-}"
     [[ -z "$target" ]] && { err "usage: snowfox stash remove <pkg|snowfox-name>"; return "${SNOWFOX_EXIT_ERROR:-1}"; }
+    if [[ -n "${2:-}" ]]; then
+        err "too many arguments: only one target allowed (got: $*)"
+        return "${SNOWFOX_EXIT_ERROR:-1}"
+    fi
 
     if _stash_is_repo_target "$target" || [[ -f "$_STASH_STATE_DIR/${target}.meta" ]]; then
         _stash_remove_repo "$target"
@@ -320,11 +340,25 @@ _stash_install_repo() {
     local src_dir="$_STASH_SRC_BASE/$pkg_name"
     header "snowfox stash install $pkg_name"
 
-    # 1. Clone or pull repository
+    # 0. Security: confirm third-party code execution on fresh installs
+    if [[ ! -d "$src_dir/.git" ]]; then
+        if ! ask_confirm "Run install.sh from $repo_url as root (third-party code)?"; then
+            err "aborted — set SNOWFOX_ASSUME_YES=1 for non-interactive installs"
+            return "${SNOWFOX_EXIT_ERROR:-1}"
+        fi
+    fi
+
+    # 1. Clone or update repository (shallow-safe: fetch + reset, no ff-only pull)
     if [[ -d "$src_dir/.git" ]]; then
         info "updating source in $src_dir"
-        git -C "$src_dir" pull --ff-only \
-            || { err "git pull failed for $pkg_name"; return "${SNOWFOX_EXIT_ERROR:-1}"; }
+        if ! git -C "$src_dir" fetch --depth 1 origin HEAD; then
+            err "git fetch failed for $pkg_name"
+            return "${SNOWFOX_EXIT_NETWORK:-75}"
+        fi
+        if ! git -C "$src_dir" reset --hard FETCH_HEAD >/dev/null; then
+            err "git reset failed for $pkg_name"
+            return "${SNOWFOX_EXIT_ERROR:-1}"
+        fi
     else
         info "cloning $repo_url → $src_dir"
         mkdir -p "$_STASH_SRC_BASE"
@@ -377,18 +411,19 @@ _stash_install_repo() {
         cmd_name="${CMD_NAME:-$cmd_name}"
         description="${DESCRIPTION:-}"
         version="${VERSION:-$version}"
+        unset PKG_NAME CMD_NAME DESCRIPTION VERSION REPO_URL SRC_DIR INSTALLED_AT
     fi
 
-    # 6. Write registry entry
-    cat > "$_STASH_STATE_DIR/${pkg_name}.meta" <<EOF
-PKG_NAME="$pkg_name"
-CMD_NAME="$cmd_name"
-DESCRIPTION="$description"
-VERSION="$version"
-REPO_URL="$repo_url"
-SRC_DIR="$src_dir"
-INSTALLED_AT="$(date -Iseconds)"
-EOF
+    # 6. Write registry entry (values are shell-quoted so sourcing stays safe)
+    {
+        printf 'PKG_NAME=%q\n'   "$pkg_name"
+        printf 'CMD_NAME=%q\n'   "$cmd_name"
+        printf 'DESCRIPTION=%q\n' "$description"
+        printf 'VERSION=%q\n'    "$version"
+        printf 'REPO_URL=%q\n'   "$repo_url"
+        printf 'SRC_DIR=%q\n'    "$src_dir"
+        printf 'INSTALLED_AT=%q\n' "$(date -Iseconds)"
+    } > "$_STASH_STATE_DIR/${pkg_name}.meta"
 
     # 7. Source optional plugin hook provided by the repo
     if [[ -f "$src_dir/plugin.sh" ]]; then
@@ -416,18 +451,20 @@ _stash_remove_repo() {
     # Reload cmd_name from stored meta so we can clean up the plugin file
     local cmd_name="${pkg_name#snowfox-}"
     if [[ -f "$meta_file" ]]; then
-        local CMD_NAME=""
+        local CMD_NAME="" SRC_DIR=""
         # shellcheck disable=SC1090
         source "$meta_file"
         cmd_name="${CMD_NAME:-$cmd_name}"
         src_dir="${SRC_DIR:-$src_dir}"
+        unset PKG_NAME CMD_NAME DESCRIPTION VERSION REPO_URL SRC_DIR INSTALLED_AT
     fi
 
     header "snowfox stash remove $pkg_name"
 
-    local confirm
-    read -rp "Remove $pkg_name completely? [y/N] " confirm
-    [[ "$confirm" =~ ^[Yy]$ ]] || { info "aborted"; return 0; }
+    if ! ask_confirm "Remove $pkg_name completely?"; then
+        info "aborted"
+        return 0
+    fi
 
     # 1. Run repo's own uninstall hook if provided
     if [[ -f "$src_dir/uninstall.sh" ]]; then
@@ -451,7 +488,7 @@ _stash_remove_repo() {
 
 _stash_update_all_repos() {
     header "snowfox stash update — all add-ons"
-    local count=0
+    local count=0 failed=0
 
     if [[ ! -d "$_STASH_STATE_DIR" ]]; then
         info "no managed add-ons installed"
@@ -460,14 +497,26 @@ _stash_update_all_repos() {
 
     for meta in "$_STASH_STATE_DIR"/*.meta; do
         [[ -f "$meta" ]] || continue
-        local PKG_NAME="" REPO_URL=""
+        local meta_pkg=""
+        PKG_NAME=""
         # shellcheck disable=SC1090
         source "$meta"
-        [[ -z "$PKG_NAME" ]] && continue
-        info "update $PKG_NAME..."
-        _stash_install_repo "$PKG_NAME"
-        count=$((count + 1))
+        meta_pkg="$PKG_NAME"
+        unset PKG_NAME CMD_NAME DESCRIPTION VERSION REPO_URL SRC_DIR INSTALLED_AT
+        [[ -z "$meta_pkg" ]] && continue
+        info "update $meta_pkg..."
+        if _stash_install_repo "$meta_pkg"; then
+            count=$((count + 1))
+        else
+            err "update failed for $meta_pkg"
+            failed=$((failed + 1))
+        fi
     done
 
-    [[ $count -eq 0 ]] && info "no managed add-ons installed"
+    [[ $count -eq 0 && $failed -eq 0 ]] && info "no managed add-ons installed"
+    if [[ $failed -gt 0 ]]; then
+        warn "$failed of $((count + failed)) add-on update(s) failed"
+        return "${SNOWFOX_EXIT_ERROR:-1}"
+    fi
+    ok "$count add-on(s) up to date"
 }
