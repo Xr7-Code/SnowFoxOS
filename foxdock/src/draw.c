@@ -13,6 +13,8 @@ static int dbg_enabled(void) {
     return cached;
 }
 
+#define BORDER_WIDTH 2
+
 static Window       tip_win  = 0;
 static GC           tip_gc   = 0;
 static XFontStruct *tip_font = NULL;
@@ -109,6 +111,21 @@ static void draw_icon(DockDraw *d, const DockEntry *e, int idx, int y) {
     }
 }
 
+/* Polybar-Stil: schmale Akzent-Kante an oben, unten und rechts.
+ * Links liegt das Dock an der Bildschirmkante an, dort bleibt es
+ * kantenlos.  Wird nach den Icons gezeichnet, damit die Kante auch
+ * bei kleinen paddings sichtbar bleibt. */
+static void draw_border(DockDraw *d) {
+    int b = BORDER_WIDTH;
+    XSetForeground(d->dpy, d->gc, d->pal.accent);
+    XFillRectangle(d->dpy, d->win, d->gc, 0, 0,
+                   (unsigned)d->width, (unsigned)b);
+    XFillRectangle(d->dpy, d->win, d->gc, 0, d->height - b,
+                   (unsigned)d->width, (unsigned)b);
+    XFillRectangle(d->dpy, d->win, d->gc, d->width - b, 0,
+                   (unsigned)b, (unsigned)d->height);
+}
+
 void draw_repaint(DockDraw *d, const DockConfig *cfg) {
     draw_background(d);
     int y = d->padding;
@@ -117,6 +134,7 @@ void draw_repaint(DockDraw *d, const DockConfig *cfg) {
         y += d->icon_size + d->padding;
         if (y + d->icon_size > d->height) break;
     }
+    draw_border(d);
     XFlush(d->dpy);
 }
 
