@@ -181,7 +181,7 @@ For comparison (community benchmarks, `free -h` `used` value — not directly co
 
 ## Features
 
-- **i3 WM** — tiling window manager with smart gaps. Floating windows automatically receive a title bar, accent-colored border, fixed size and centering. Back to tiling: everything is automatically removed.
+- **i3 WM** — tiling window manager with permanent gaps, even for a single window; the left edge reserves space for foxdock. Floating windows automatically receive a title bar, accent-colored border, fixed size and centering. Back to tiling: everything is automatically removed.
 - **foxdock** — custom application dock in pure C (Xlib + Imlib2). Left-edge vertical icon bar, hover highlight, palette live-reload via SIGHUP, reads `.desktop` files automatically.
 - **Polybar** — status bar with RAM, battery, network, volume, Bluetooth and system tray. Minimal 2-color design: seamless pills, accent border-bottom, JetBrainsMono Nerd Font.
 - **Rofi** — app launcher with SnowFox theme
