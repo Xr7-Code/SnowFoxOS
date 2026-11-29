@@ -4,12 +4,6 @@
  * ============================================================ */
 
 * {
-    bg:       #15161A;
-    bg2:      #1E2028;
-    fg:       #E5E9F0;
-    fg-dim:   #8A919E;
-    accent:   #9B59B6;
-
     background-color: @bg;
     text-color:       @accent;
     border:           0;
@@ -17,6 +11,19 @@
     padding:          0;
     spacing:          0;
 }
+
+/* BEGIN SNOWFOX PALETTE */
+/* SnowFoxOS palette (generated) */
+* {
+    bg:      #15161A;
+    bg2:     #1E2028;
+    fg:      #E5E9F0;
+    fg-dim:  #8A919E;
+    accent:  #9B59B6;
+    accent2: #6C3483;
+    urgent:  #C96A6A;
+}
+/* END SNOWFOX PALETTE */
 
 window {
     width:            20%;

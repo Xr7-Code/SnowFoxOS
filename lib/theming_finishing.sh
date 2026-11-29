@@ -151,9 +151,10 @@ if [[ -f "$I3_CONFIG_PATH" ]]; then
         || echo 'bindsym $mod+n exec ~/.config/scripts/network.sh' >> "$I3_CONFIG_PATH"
 fi
 
-[[ -f "$SCRIPT_DIR/configs/scripts/powermenu.sh" ]] && \
-    cp "$SCRIPT_DIR/configs/scripts/powermenu.sh" /usr/local/bin/snowfox-powermenu && \
-    chmod +x /usr/local/bin/snowfox-powermenu
+# The power menu lives in ~/.config/scripts like every other rofi menu
+# script (i3 binds it directly). Remove the legacy v3 global copy so it
+cannot shadow the themed per-user version.
+rm -f /usr/local/bin/snowfox-powermenu
 
 mkdir -p "$CONFIG_DIR/polybar/scripts"
 if [[ -f "$SCRIPT_DIR/configs/polybar/launch.sh" ]]; then
