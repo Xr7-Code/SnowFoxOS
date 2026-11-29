@@ -10,12 +10,15 @@ set $term kitty
 font pango:JetBrainsMono Nerd Font 10
 
 # ── Window Decoration ───────────────────────────────────────
-# Tiling: no border, no title — clean
+# Tiling: 2 px Rand ohne Titel — fokussiert in Akzentfarbe (client.focused),
+# unfokussiert in Hintergrundfarbe (client.unfocused), zwischen den Gaps
+# also unsichtbar. Der Rand bleibt bei beiden Zuständen gleich gross,
+# damit beim Fokuswechsel nichts springt.
 # Floating: slim title bar to grab + accent border
-default_border none
+default_border pixel 2
 default_floating_border normal 2
 
-for_window [tiling] border none
+for_window [tiling] border pixel 2
 for_window [floating] border normal 2
 
 # ── FoxDock (left-edge dock) ───────────────────────────────
@@ -34,7 +37,7 @@ gaps inner 8
 gaps outer 8
 gaps left 50
 smart_gaps off
-smart_borders on
+smart_borders off
 
 # ── Autostart ───────────────────────────────────────────────
 exec_always --no-startup-id ~/.fehbg
@@ -100,7 +103,7 @@ bindsym $mod+f fullscreen toggle
 bindsym $mod+t layout toggle split
 
 # Floating toggle with automatic border & size adjustment
-bindsym $mod+Shift+space floating toggle; [con_id="__focused__" floating] border normal 2, resize set 960 600, move position center; [con_id="__focused__" tiling] border none
+bindsym $mod+Shift+space floating toggle; [con_id="__focused__" floating] border normal 2, resize set 960 600, move position center; [con_id="__focused__" tiling] border pixel 2
 
 bindsym $mod+d           focus mode_toggle
 

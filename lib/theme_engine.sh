@@ -339,7 +339,7 @@ set \$accent3   ${THEME_ACCENT3}
 # unfokussiert = bg2 mit gedimmt Text, urgent = accent2.
 client.focused          \$accent  \$accent \$bg     \$accent  \$accent
 client.focused_inactive \$bg2     \$bg2    \$fg_dim \$bg2     \$bg2
-client.unfocused        \$bg2     \$bg2    \$fg_dim \$bg2     \$bg2
+client.unfocused        \$bg      \$bg2    \$fg_dim \$bg2     \$bg2
 client.urgent           \$accent2 \$accent2 \$bg    \$accent2 \$accent2
 EOF
 )
@@ -889,7 +889,7 @@ style "snowfox-colors" {
     }
 }
 
-style "snowfox-view" {
+style "snowfox-view" = "snowfox-colors" {
     base[NORMAL]      = "${THEME_BG}"
     base[ACTIVE]      = "${THEME_ACCENT3}"
     base[SELECTED]    = "${THEME_ACCENT}"
@@ -897,6 +897,8 @@ style "snowfox-view" {
     text[NORMAL]      = "${THEME_FG}"
     text[ACTIVE]      = "${THEME_BG}"
     text[SELECTED]    = "${THEME_BG}"
+    fg[ACTIVE]        = "${THEME_BG}"
+    fg[SELECTED]      = "${THEME_BG}"
 
     GtkTreeView::even-row-color       = "${THEME_BG}"
     GtkTreeView::odd-row-color        = "${THEME_BG}"
@@ -904,7 +906,7 @@ style "snowfox-view" {
     GtkTreeView::horizontal-separator = 4
 }
 
-style "snowfox-textview" {
+style "snowfox-textview" = "snowfox-colors" {
     base[NORMAL]      = "${THEME_BG}"
     base[ACTIVE]      = "${THEME_ACCENT3}"
     base[SELECTED]    = "${THEME_ACCENT}"
@@ -913,7 +915,7 @@ style "snowfox-textview" {
     text[SELECTED]    = "${THEME_BG}"
 }
 
-style "snowfox-sidebar" {
+style "snowfox-sidebar" = "snowfox-colors" {
     base[NORMAL]      = "${THEME_BG2}"
     base[ACTIVE]      = "${THEME_ACCENT3}"
     base[SELECTED]    = "${THEME_ACCENT}"
@@ -944,7 +946,7 @@ style "snowfox-sidebar" {
     }
 }
 
-style "snowfox-bars" {
+style "snowfox-bars" = "snowfox-colors" {
     bg[NORMAL]        = "${THEME_BG}"
     bg[ACTIVE]        = "${THEME_BG2}"
     bg[PRELIGHT]      = "${THEME_BG_HOVER}"
@@ -957,13 +959,13 @@ style "snowfox-bars" {
     }
 }
 
-style "snowfox-tabs" {
+style "snowfox-tabs" = "snowfox-colors" {
     bg[NORMAL]        = "${THEME_BG}"
     bg[ACTIVE]        = "${THEME_BG_HOVER}"
     bg[PRELIGHT]      = "${THEME_BG_HOVER}"
 }
 
-style "snowfox-entry" {
+style "snowfox-entry" = "snowfox-colors" {
     base[NORMAL]      = "${THEME_BG2}"
     base[ACTIVE]      = "${THEME_ACCENT3}"
     base[SELECTED]    = "${THEME_ACCENT}"
@@ -981,7 +983,7 @@ style "snowfox-entry" {
     }
 }
 
-style "snowfox-widgets" {
+style "snowfox-widgets" = "snowfox-colors" {
     bg[NORMAL]        = "${THEME_BG_HOVER}"
     bg[PRELIGHT]      = "${THEME_BG_HOVER}"
     bg[ACTIVE]        = "${THEME_ACCENT}"
@@ -999,7 +1001,7 @@ style "snowfox-widgets" {
     }
 }
 
-style "snowfox-scrollbar" {
+style "snowfox-scrollbar" = "snowfox-colors" {
     bg[NORMAL]        = "${THEME_FG_DIM}"
     bg[PRELIGHT]      = "${THEME_ACCENT2}"
     bg[ACTIVE]        = "${THEME_ACCENT}"
@@ -1012,7 +1014,7 @@ style "snowfox-scrollbar" {
     }
 }
 
-style "snowfox-separator" {
+style "snowfox-separator" = "snowfox-colors" {
     bg[NORMAL]        = "${THEME_BG_HOVER}"
     bg[PRELIGHT]      = "${THEME_ACCENT2}"
     bg[ACTIVE]        = "${THEME_ACCENT}"
@@ -1025,7 +1027,7 @@ style "snowfox-separator" {
     }
 }
 
-style "snowfox-menus" {
+style "snowfox-menus" = "snowfox-colors" {
     base[NORMAL]      = "${THEME_BG_HOVER}"
     bg[NORMAL]        = "${THEME_BG_HOVER}"
     bg[PRELIGHT]      = "${THEME_ACCENT}"
@@ -1043,7 +1045,7 @@ style "snowfox-menus" {
     }
 }
 
-style "snowfox-tooltip" {
+style "snowfox-tooltip" = "snowfox-colors" {
     bg[NORMAL]        = "${THEME_TOOLTIP_BG}"
     fg[NORMAL]        = "${THEME_TOOLTIP_FG}"
 }
