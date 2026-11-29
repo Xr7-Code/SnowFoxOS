@@ -85,11 +85,14 @@ cmd_update() {
 
         # git pull (if inside a git repo)
         if [[ -d "$src_dir/.git" ]]; then
+            local pull_out
             info "git pull (source update)"
-            if git -C "$src_dir" pull --ff-only 2>&1 | grep -v "^Already up to date"; then
+            if pull_out=$(git -C "$src_dir" pull --ff-only 2>&1); then
+                [[ "$pull_out" == *"Already up to date"* ]] || info "$pull_out"
                 ok "git pull successful"
             else
                 warn "git pull skipped or failed — continuing with current source"
+                [[ -n "$pull_out" ]] && info "$pull_out"
             fi
         fi
 
@@ -130,7 +133,9 @@ cmd_update() {
         if [[ -d "$src_dir/configs" && -d "$config_dir" ]]; then
             info "Syncing config templates → $config_dir"
             # rsync-style copy: update only, preserve newer user files
-            find "$src_dir/configs" -type f | while IFS= read -r src_file; do
+            # Runs as root — every copied file is chowned back to the real user,
+            # otherwise desktop components running as that user may lose access.
+            while IFS= read -r src_file; do
                 local rel="${src_file#"$src_dir/configs/"}"
                 local dst_file="$config_dir/$rel"
                 # Skip palette/theme state files — user-owned
@@ -139,7 +144,8 @@ cmd_update() {
                 esac
                 mkdir -p "$(dirname "$dst_file")"
                 cp "$src_file" "$dst_file"
-            done
+                chown "$_cfg_user:" "$dst_file"
+            done < <(find "$src_dir/configs" -type f)
             ok "Config templates synced"
 
             # Enforce execute bit on all scripts under ~/.config
@@ -161,7 +167,8 @@ cmd_update() {
                 sudo -u "$_cfg_user" \
                     HOME="$target_home" \
                     XDG_CONFIG_HOME="$target_home/.config" \
-                    bash -c "source '$theme_engine' && theme_apply '$saved_theme'" \
+                    SNOWFOX_REAPPLY_THEME="$saved_theme" \
+                    bash -c "source '$theme_engine' && theme_apply \"\$SNOWFOX_REAPPLY_THEME\"" \
                     && ok "Theme '$saved_theme' re-applied" \
                     || warn "theme_apply failed — run 'snowfox theme $saved_theme' manually"
             fi

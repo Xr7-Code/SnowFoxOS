@@ -285,10 +285,10 @@ bg2     = ${bg}
 fg      = ${fg}
 fg_dim  = ${fg_dim}
 EOF
-    success "theme written: $WALL_THEME_PATH (mode=${mode})"
+    ok "theme written: $WALL_THEME_PATH (mode=${mode})"
 
     if theme_apply "$WALL_THEME_NAME"; then
-        success "theme applied: $WALL_THEME_NAME ($mode)"
+        ok "theme applied: $WALL_THEME_NAME ($mode)"
     else
         err "theme_apply failed"
         return 1

@@ -96,6 +96,8 @@ hint() {
 
 bar() {
     local val="${1:-0}" max="${2:-100}" width=20
+    [[ "$val" =~ ^-?[0-9]+$ ]] || val=0
+    [[ "$max" =~ ^-?[0-9]+$ ]] || max=100
     [[ "$max" -le 0 ]] && max=100
     [[ "$val" -lt 0 ]] && val=0
     [[ "$val" -gt "$max" ]] && val=$max
@@ -182,9 +184,13 @@ spin_warn() { _spin_kill; warn "$1"; }
 
 human_bytes() {
     local bytes="${1:-0}"
-    if   [[ "$bytes" -ge 1073741824 ]]; then awk "BEGIN {printf \"%.1f GB\", $bytes/1073741824}"
-    elif [[ "$bytes" -ge 1048576 ]];    then awk "BEGIN {printf \"%.1f MB\", $bytes/1048576}"
-    elif [[ "$bytes" -ge 1024 ]];       then awk "BEGIN {printf \"%.0f KB\", $bytes/1024}"
+    if [[ ! "$bytes" =~ ^[0-9]+$ ]]; then
+        echo "n/a"
+        return 1
+    fi
+    if   (( bytes >= 1073741824 )); then awk -v b="$bytes" 'BEGIN {printf "%.1f GB", b/1073741824}'
+    elif (( bytes >= 1048576 ));    then awk -v b="$bytes" 'BEGIN {printf "%.1f MB", b/1048576}'
+    elif (( bytes >= 1024 ));       then awk -v b="$bytes" 'BEGIN {printf "%.0f KB", b/1024}'
     else echo "${bytes} B"
     fi
 }

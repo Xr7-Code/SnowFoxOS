@@ -82,6 +82,18 @@ cmd_webapp() {
                 read -rp "  URL: " url
             fi
             [[ -z "$url" ]] && { err "no URL"; return "$SNOWFOX_EXIT_ERROR"; }
+            # The name becomes a file path and part of a generated .desktop
+            # entry; the URL lands in the Exec line. Reject anything that
+            # could break paths or inject desktop-entry/shell syntax.
+            if [[ ! "$name" =~ ^[a-zA-Z0-9._-]+$ ]]; then
+                err "invalid webapp name: '$name' (allowed: letters, digits, ., _, -)"
+                return "$SNOWFOX_EXIT_ERROR"
+            fi
+            local url_re='^https?://[A-Za-z0-9._~:/?#@!$&()*+,;=%-]+$'
+            if [[ ! "$url" =~ $url_re ]]; then
+                err "invalid URL: '$url' (http/https, no whitespace or quotes)"
+                return "$SNOWFOX_EXIT_ERROR"
+            fi
             mkdir -p "$WEBAPP_DATA" "$WEBAPP_DIR"
             echo "$url" > "$WEBAPP_DATA/${name}.url"
             cat > "$WEBAPP_DIR/snowfox-web-${name}.desktop" <<EOF

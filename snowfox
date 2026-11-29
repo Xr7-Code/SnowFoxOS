@@ -38,6 +38,9 @@ if [[ ! -d "$CLI_DIR" ]]; then
     if [[ "${SNOWFOX_DEV:-0}" == "1" && -d "$SCRIPT_DIR/cli" ]]; then
         CLI_DIR="$SCRIPT_DIR/cli"
         PLUGIN_DIR="$SCRIPT_DIR/plugins"
+        # Dev mode: make sure the plugin drop-in directory exists so local
+        # plugin development/testing works out of the box (see plugins/README.md).
+        mkdir -p "$PLUGIN_DIR" 2>/dev/null || true
         printf '\033[0;33m[warn]\033[0m using dev CLI directory: %s\n' "$CLI_DIR" >&2
     else
         printf '\033[0;31m[err]\033[0m CLI modules not found in %s\n' "$CLI_DIR" >&2
@@ -82,10 +85,13 @@ _dispatch_external() {
     # 1. Check for a modular CLI plugin script (/usr/local/lib/snowfox/plugins/<cmd>.sh)
     local plugin_file="$PLUGIN_DIR/${cmd}.sh"
     if [[ -f "$plugin_file" && -r "$plugin_file" ]]; then
-        # shellcheck disable=SC1090
-        source "$plugin_file" || { err "failed to load plugin: $cmd"; exit 1; }
         local fn_name="cmd_${cmd//-/_}"
-        if declare -F "$fn_name" >/dev/null 2>&1; then
+        # Check for the entry-point function definition before sourcing: a
+        # plugin without cmd_<cmd> must not execute its top-level code in the
+        # dispatcher shell (or anywhere) before the fallback warning.
+        if grep -Eq "^[[:space:]]*(function[[:space:]]+)?${fn_name}[[:space:]]*(\(\)[[:space:]]*)?\{" "$plugin_file"; then
+            # shellcheck disable=SC1090
+            source "$plugin_file" || { err "failed to load plugin: $cmd"; exit 1; }
             "$fn_name" "$@"
             exit $?
         fi
@@ -149,12 +155,13 @@ case "${1:-}" in
 
     # Settings
     set|settings)         cmd_settings "${@:2}" ;;
-    bt|bluetooth)         cmd_bluetooth "${2:-}" ;;
-    kb|keyboard)          cmd_keyboard "${2:-}" ;;
-    lang|language)        cmd_language "${2:-}" ;;
-    tz|timezone)          cmd_timezone "${2:-}" ;;
+    bt|bluetooth)         cmd_bluetooth "${@:2}" ;;
+    kb|keyboard)          cmd_keyboard "${@:2}" ;;
+    lang|language)        cmd_language "${@:2}" ;;
+    region)               cmd_region "${@:2}" ;;
+    tz|timezone)          cmd_timezone "${@:2}" ;;
     user)                 cmd_user "${2:-}" "${3:-}" ;;
-    def|defaults)         cmd_defaults "${2:-}" "${3:-}" ;;
+    def|defaults)         cmd_defaults "${@:2}" ;;
 
     # Snapshots
     snap)                 cmd_snap "${@:2}" ;;

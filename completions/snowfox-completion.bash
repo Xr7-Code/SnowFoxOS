@@ -66,7 +66,7 @@ _snowfox_commands() {
         stream download fetch \
         auto layout web \
         stash theme wallpaper \
-        set bt kb lang tz user def \
+        set bt kb lang region tz user def \
         snap
     _snowfox_dynamic_addons | sort -u
 }
@@ -105,7 +105,19 @@ _snowfox_complete() {
             mapfile -t COMPREPLY < <(compgen -W "live once snapshot" -- "$cur")
             ;;
         bt)
-            mapfile -t COMPREPLY < <(compgen -W "on off toggle" -- "$cur")
+            mapfile -t COMPREPLY < <(compgen -W "on off toggle status boot-on boot-off boot-apply" -- "$cur")
+            ;;
+        kb)
+            mapfile -t COMPREPLY < <(compgen -W "list variants set $(localectl list-x11-keymap-layouts 2>/dev/null)" -- "$cur")
+            ;;
+        lang)
+            mapfile -t COMPREPLY < <(compgen -W "list set $(locale -a 2>/dev/null | grep -vE '^(C|POSIX)(\.|$)')" -- "$cur")
+            ;;
+        region)
+            mapfile -t COMPREPLY < <(compgen -W "set" -- "$cur")
+            ;;
+        tz)
+            mapfile -t COMPREPLY < <(compgen -W "list set $(timedatectl list-timezones 2>/dev/null)" -- "$cur")
             ;;
         layout)
             mapfile -t COMPREPLY < <(compgen -W "tiling floating" -- "$cur")
