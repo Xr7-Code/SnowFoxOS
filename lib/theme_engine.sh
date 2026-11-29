@@ -335,10 +335,12 @@ set \$fg_dim    ${THEME_FG_DIM}
 set \$accent    ${THEME_ACCENT}
 set \$accent2   ${THEME_ACCENT2}
 set \$accent3   ${THEME_ACCENT3}
-client.focused          \$accent  \$bg  \$bg     \$accent  \$accent
-client.focused_inactive \$bg2     \$bg  \$fg_dim \$bg2     \$bg2
-client.unfocused        \$bg      \$bg  \$fg_dim \$bg      \$bg
-client.urgent           \$accent2 \$bg  \$bg     \$accent2 \$accent2
+# Floating-Titelbars: Fokus = Akzentflaeche mit dunklem Text (bg),
+# unfokussiert = bg2 mit gedimmt Text, urgent = accent2.
+client.focused          \$accent  \$accent \$bg     \$accent  \$accent
+client.focused_inactive \$bg2     \$bg2    \$fg_dim \$bg2     \$bg2
+client.unfocused        \$bg2     \$bg2    \$fg_dim \$bg2     \$bg2
+client.urgent           \$accent2 \$accent2 \$bg    \$accent2 \$accent2
 EOF
 )
     _render_block "$f" "# BEGIN SNOWFOX PALETTE" "# END SNOWFOX PALETTE" "$content"
