@@ -108,6 +108,47 @@ bar() {
     printf '] %s%s%%%s\n' "$BOLD" "$pct" "$RESET"
 }
 
+# ─── Interactive prompts (reusable by core & plugins) ──────
+# ask_confirm "<question>" [default: y|n]  → returns 0 on yes.
+#   Non-interactive stdin (pipes, scripts): returns the default,
+#   unless SNOWFOX_ASSUME_YES=1 forces confirmation.
+ask_confirm() {
+    local question="$1" default="${2:-n}" answer
+    local hint="[y/N]"
+    [[ "$default" == "y" ]] && hint="[Y/n]"
+
+    if [[ ! -t 0 ]]; then
+        if [[ "${SNOWFOX_ASSUME_YES:-0}" == "1" ]]; then
+            info "$question — auto-confirmed (SNOWFOX_ASSUME_YES=1)"
+            return 0
+        fi
+        return 1
+    fi
+
+    read -rp "  $question $hint " answer
+    case "$answer" in
+        "")                 [[ "$default" == "y" ]] ;;
+        [Yy]|[Yy][Ee][Ss])  return 0 ;;
+        *)                  return 1 ;;
+    esac
+}
+
+# ask_input "<question>" [default] → echoes the answer (default if empty).
+# Non-interactive stdin yields the default without prompting.
+ask_input() {
+    local question="$1" default="${2:-}" answer
+    if [[ ! -t 0 ]]; then
+        printf '%s' "$default"
+        return 0
+    fi
+    if [[ -n "$default" ]]; then
+        read -rp "  $question [$default] " answer
+    else
+        read -rp "  $question " answer
+    fi
+    printf '%s' "${answer:-$default}"
+}
+
 _SPIN_PID=""
 _SPIN_FRAMES=('·' '✻' '✽' '✶' '✳' '✢')
 
