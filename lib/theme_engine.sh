@@ -275,6 +275,9 @@ theme_render_all() {
         "$CONFIG_ROOT/i3/config"
         "$CONFIG_ROOT/polybar/config.ini"
         "$CONFIG_ROOT/rofi/config.rasi"
+        "$CONFIG_ROOT/rofi/snowfox.rasi"
+        "$CONFIG_ROOT/rofi/snowfox-dmenu.rasi"
+        "$CONFIG_ROOT/rofi/snowfox-noicon.rasi"
         "$CONFIG_ROOT/kitty/kitty.conf"
         "$CONFIG_ROOT/dunst/dunstrc"
         "$CONFIG_ROOT/picom.conf"
@@ -299,7 +302,8 @@ theme_render_all() {
         case "$f" in
             *"/i3/config")                                _render_i3 "$f" ;;
             *"/polybar/config.ini")                       _render_polybar "$f" ;;
-            *"/rofi/config.rasi")                         _render_rofi "$f" ;;
+            *"/rofi/config.rasi"|*"/rofi/snowfox.rasi"|*"/rofi/snowfox-dmenu.rasi"|*"/rofi/snowfox-noicon.rasi")
+                                                          _render_rofi "$f" ;;
             *"/kitty/kitty.conf")                         _render_kitty "$f" ;;
             *"/dunst/dunstrc")                            _render_dunst "$f" ;;
             *"/picom.conf")                               _render_picom "$f" ;;

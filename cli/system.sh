@@ -205,6 +205,9 @@ cmd_update() {
     fi
 
     # ── 3. Always enforce permissions on installed lib scripts ──
+    # Remove the legacy v3 global power-menu copy — the power menu lives in
+    # ~/.config/scripts (bound directly in i3) and follows the theme there.
+    rm -f /usr/local/bin/snowfox-powermenu
     # Resolve the real user home (sudo sets $HOME to /root)
     local _perm_home="${TARGET_HOME:-}"
     if [[ -z "$_perm_home" ]]; then
