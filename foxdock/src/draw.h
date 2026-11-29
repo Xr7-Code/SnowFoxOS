@@ -24,6 +24,7 @@ void draw_init(DockDraw *d, Display *dpy, Window win, int width, int height,
 void draw_repaint(DockDraw *d, const DockConfig *cfg);
 void draw_tooltip(DockDraw *d, const DockConfig *cfg, int idx, int parent_y);
 void draw_tooltip_hide(DockDraw *d);
+void draw_tooltip_border(DockDraw *d, unsigned long color);
 void draw_cleanup(DockDraw *d);
 
 #endif

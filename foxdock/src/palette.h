@@ -12,6 +12,7 @@ typedef struct {
     unsigned long bg, bg2, fg, fg_dim;
     unsigned long accent, accent2, accent3;
     unsigned long status_green, status_yellow, status_red, status_orange;
+    char          icon_theme[64];
 } Palette;
 
 int palette_reload(Display *dpy, int screen, const char *path, Palette *out);
