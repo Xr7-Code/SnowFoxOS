@@ -80,11 +80,14 @@ static int resolve_icon_path(const DockDraw *d, const char *icon, char *out, siz
     const char *exts[] = { ".png", ".svg", ".xpm", NULL };
     for (int r = 0; roots[r]; r++) {
         for (int e = 0; exts[e]; e++) {
-            snprintf(out, outsz, "%s/%s%s", roots[r], icon, exts[e]);
+            snprintf(out, outsz, "%s/%s%s", roots[r], icon ? icon : "", exts[e]);
             FILE *f = fopen(out, "r");
             if (f) { fclose(f); return 0; }
         }
     }
+    if (dbg_enabled())
+        fprintf(stderr, "foxdock: icon '%s' not found (theme '%s', hicolor, pixmaps)\n",
+                icon ? icon : "(null)", theme && *theme ? theme : "(none)");
     return -1;
 }
 
@@ -118,6 +121,9 @@ static void draw_icon(DockDraw *d, const DockEntry *e, int idx, int y, int last)
             imlib_render_image_on_drawable_at_size(x, y, size, size);
             imlib_free_image();
         } else {
+            if (dbg_enabled())
+                fprintf(stderr, "foxdock: icon '%s' found at '%s' but imlib2 cannot decode it\n",
+                        e->icon ? e->icon : "(null)", path);
             XSetForeground(d->dpy, d->gc, tile_fg);
             XDrawRectangle(d->dpy, d->buf, d->gc, x + 2, y + 2,
                            (unsigned)(size - 4), (unsigned)(size - 4));

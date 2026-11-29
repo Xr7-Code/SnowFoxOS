@@ -140,8 +140,8 @@ int main(void) {
         fprintf(stderr, "foxdock: palette not found, using defaults\n");
     }
 
-    fprintf(stderr, "foxdock: palette fg=%#lx bg=%#lx bg2=%#lx accent=%#lx\n",
-            pal.fg, pal.bg, pal.bg2, pal.accent);
+    fprintf(stderr, "foxdock: palette fg=%#lx bg=%#lx bg2=%#lx accent=%#lx icon_theme=%s\n",
+            pal.fg, pal.bg, pal.bg2, pal.accent, pal.icon_theme);
 
     XSetWindowAttributes attrs;
     attrs.override_redirect = True;
