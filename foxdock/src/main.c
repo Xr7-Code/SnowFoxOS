@@ -25,7 +25,6 @@
 #include "launcher.h"
 
 #define FALLBACK_PALETTE "/etc/snowfox/palette.conf"
-#define CORNER_RADIUS   8
 #define TOOLTIP_DELAY_MS 500
 
 static volatile sig_atomic_t g_reload  = 0;

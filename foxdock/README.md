@@ -41,8 +41,11 @@ foxdock is to keep the process footprint tiny.
   padding gaps or in the empty space below the last icon do nothing.
 - Paints a thin polybar-style accent border (`BORDER_WIDTH` = 2 px
   in `draw.c`) on the top, bottom and right edge; the left edge
-  sits flush against the screen border and stays bare. Follows
-  the palette accent on live reload.
+  sits flush against the screen border and stays bare. At the
+  rounded right corners the border follows `CORNER_RADIUS` as
+  quarter arcs whose outer edge lies exactly on the shape-mask
+  radius, so the mask clips nothing away. Follows the palette
+  accent on live reload.
 
 ## SIGHUP contract (theme live-reload)
 
