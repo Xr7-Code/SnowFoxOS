@@ -2,9 +2,14 @@
 #include "draw.h"
 
 #include <Imlib2.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #include <X11/Xatom.h>
 
 static int dbg_enabled(void) {
@@ -77,18 +82,105 @@ static int resolve_icon_path(const DockDraw *d, const char *icon, char *out, siz
     roots[n++] = "/usr/share/icons/hicolor/32x32/apps";
     roots[n++] = "/usr/share/pixmaps";
     roots[n] = NULL;
-    const char *exts[] = { ".png", ".svg", ".xpm", NULL };
-    for (int r = 0; roots[r]; r++) {
-        for (int e = 0; exts[e]; e++) {
-            snprintf(out, outsz, "%s/%s%s", roots[r], icon ? icon : "", exts[e]);
-            FILE *f = fopen(out, "r");
-            if (f) { fclose(f); return 0; }
+    /* Zwei Durchlaeufe: zuerst nur Rasterformate -- je nach imlib2-Build
+     * kann SVG gar nicht dekodiert werden oder liefert Muell (z. B. 1x1).
+     * SVG nur als letzter Ausweg. */
+    static const char *raster[] = { ".png", ".xpm", NULL };
+    static const char *vector[] = { ".svg", NULL };
+    for (int pass = 0; pass < 2; pass++) {
+        const char **exts = (pass == 0) ? raster : vector;
+        for (int r = 0; roots[r]; r++) {
+            for (int e = 0; exts[e]; e++) {
+                snprintf(out, outsz, "%s/%s%s", roots[r], icon ? icon : "", exts[e]);
+                FILE *f = fopen(out, "r");
+                if (f) { fclose(f); return 0; }
+            }
         }
     }
     if (dbg_enabled())
         fprintf(stderr, "foxdock: icon '%s' not found (theme '%s', hicolor, pixmaps)\n",
                 icon ? icon : "(null)", theme && *theme ? theme : "(none)");
     return -1;
+}
+
+/* SVG in eine gecachte PNG rendern -- imlib2 kann SVG je nach Build
+ * gar nicht dekodieren oder liefert Muell (z. B. 1x1).  Verfuegbare
+ * Helfer werden der Reihe nach probiert; der Cache-Key enthaelt Groesse
+ * und mtime der Quelle, ein Theme-Update invalidiert ihn also selbst. */
+static int rasterize_svg(const char *svg_path, char *out, size_t outsz) {
+    const char *home = getenv("HOME");
+    if (!home || !*home) return -1;
+    if (strlen(home) + 32 > 448) return -1;
+
+    struct stat st;
+    if (stat(svg_path, &st) != 0) return -1;
+
+    char cache_dir[512];
+    snprintf(cache_dir, sizeof(cache_dir), "%s/.cache/foxdock", home);
+    if (mkdir(cache_dir, 0755) != 0 && errno != EEXIST) return -1;
+
+    const char *base = strrchr(svg_path, '/');
+    base = base ? base + 1 : svg_path;
+    char cache_file[1024];
+    snprintf(cache_file, sizeof(cache_file), "%s/%s-%ld-%ld.png",
+             cache_dir, base, (long)st.st_size, (long)st.st_mtime);
+
+    struct stat cst;
+    if (stat(cache_file, &cst) == 0 && cst.st_size > 0) {
+        snprintf(out, outsz, "%s", cache_file);
+        return 0;
+    }
+
+    /* out_before_in: rsvg-convert/inkscape wollen '-o OUT IN',
+     * convert/magick 'IN ... OUT'. */
+    struct rasterizer {
+        const char *exe;
+        const char *pre[4];
+        int         out_before_in;
+    };
+    static const struct rasterizer rasterizers[] = {
+        { "rsvg-convert", { "-w", "64", "-h", "64" },      1 },
+        { "inkscape",     { "-w", "64", "-h", "64" },      1 },
+        { "convert",      { "-resize", "64x64", NULL },    0 },
+        { "magick",       { "-resize", "64x64", NULL },    0 },
+    };
+
+    for (size_t i = 0; i < sizeof(rasterizers) / sizeof(rasterizers[0]); i++) {
+        pid_t pid = fork();
+        if (pid < 0) return -1;
+        if (pid == 0) {
+            char *argv[10];
+            int a = 0;
+            argv[a++] = (char *)rasterizers[i].exe;
+            for (int k = 0; rasterizers[i].pre[k] && a < 8; k++)
+                argv[a++] = (char *)rasterizers[i].pre[k];
+            if (rasterizers[i].out_before_in) {
+                argv[a++] = (char *)"-o";
+                argv[a++] = cache_file;
+                argv[a++] = (char *)svg_path;
+            } else {
+                argv[a++] = (char *)svg_path;
+                argv[a++] = cache_file;
+            }
+            argv[a] = NULL;
+            execvp(argv[0], argv);
+            _exit(127);
+        }
+        int status = 0;
+        waitpid(pid, &status, 0);
+        if (WIFEXITED(status) && WEXITSTATUS(status) == 0 &&
+            stat(cache_file, &cst) == 0 && cst.st_size > 0) {
+            snprintf(out, outsz, "%s", cache_file);
+            return 0;
+        }
+    }
+    return -1;
+}
+
+static void draw_icon_fallback(DockDraw *d, int x, int y, int size, unsigned long fg) {
+    XSetForeground(d->dpy, d->gc, fg);
+    XDrawRectangle(d->dpy, d->buf, d->gc, x + 2, y + 2,
+                   (unsigned)(size - 4), (unsigned)(size - 4));
 }
 
 static void draw_icon(DockDraw *d, const DockEntry *e, int idx, int y, int last) {
@@ -113,26 +205,46 @@ static void draw_icon(DockDraw *d, const DockEntry *e, int idx, int y, int last)
     unsigned long tile_fg = hovered ? d->pal.bg : d->pal.fg;
 
     char path[1024];
-    if (resolve_icon_path(d, e->icon, path, sizeof(path)) == 0) {
-        imlib_context_set_drawable(d->buf);
-        Imlib_Image img = imlib_load_image(path);
-        if (img) {
-            imlib_context_set_image(img);
-            imlib_render_image_on_drawable_at_size(x, y, size, size);
-            imlib_free_image();
+    if (resolve_icon_path(d, e->icon, path, sizeof(path)) != 0) {
+        draw_icon_fallback(d, x, y, size, tile_fg);
+        return;
+    }
+    size_t plen = strlen(path);
+    if (plen > 4 && strcmp(path + plen - 4, ".svg") == 0) {
+        char raster[1024];
+        if (rasterize_svg(path, raster, sizeof(raster)) == 0) {
+            snprintf(path, sizeof(path), "%s", raster);
         } else {
             if (dbg_enabled())
-                fprintf(stderr, "foxdock: icon '%s' found at '%s' but imlib2 cannot decode it\n",
-                        e->icon ? e->icon : "(null)", path);
-            XSetForeground(d->dpy, d->gc, tile_fg);
-            XDrawRectangle(d->dpy, d->buf, d->gc, x + 2, y + 2,
-                           (unsigned)(size - 4), (unsigned)(size - 4));
+                fprintf(stderr, "foxdock: icon '%s' is SVG but no rasterizer "
+                                "(rsvg-convert/inkscape/convert) available\n",
+                        e->icon ? e->icon : "(null)");
+            draw_icon_fallback(d, x, y, size, tile_fg);
+            return;
         }
-    } else {
-        XSetForeground(d->dpy, d->gc, tile_fg);
-        XDrawRectangle(d->dpy, d->buf, d->gc, x + 2, y + 2,
-                       (unsigned)(size - 4), (unsigned)(size - 4));
     }
+
+    imlib_context_set_drawable(d->buf);
+    Imlib_Image img = imlib_load_image(path);
+    if (!img) {
+        if (dbg_enabled())
+            fprintf(stderr, "foxdock: icon '%s' found at '%s' but imlib2 cannot decode it\n",
+                    e->icon ? e->icon : "(null)", path);
+        draw_icon_fallback(d, x, y, size, tile_fg);
+        return;
+    }
+    imlib_context_set_image(img);
+    int iw = imlib_image_get_width();
+    int ih = imlib_image_get_height();
+    if (dbg_enabled())
+        fprintf(stderr, "foxdock: icon '%s' -> '%s' (%dx%d)\n",
+                e->icon ? e->icon : "(null)", path, iw, ih);
+    if (iw >= 4 && ih >= 4) {
+        imlib_render_image_on_drawable_at_size(x, y, size, size);
+    } else {
+        draw_icon_fallback(d, x, y, size, tile_fg);
+    }
+    imlib_free_image();
 }
 
 /* Polybar-Stil: schmale Akzent-Kante an oben, unten und rechts.
