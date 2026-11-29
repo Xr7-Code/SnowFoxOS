@@ -89,6 +89,7 @@ _dispatch_external() {
             "$fn_name" "$@"
             exit $?
         fi
+        warn "plugin '$cmd' defines no cmd_${cmd//-/_} function — falling back to external binary"
     fi
 
     # 2. Check for an executable binary named snowfox-<cmd> in PATH (/usr/local/bin/snowfox-<cmd>)
