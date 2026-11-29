@@ -13,6 +13,7 @@ typedef struct {
     Display *dpy;
     int      screen;
     Window   win;
+    Pixmap   buf;
     int      width;
     int      height;
     int      icon_size;

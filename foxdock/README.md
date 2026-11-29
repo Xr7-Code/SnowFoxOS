@@ -39,6 +39,14 @@ foxdock is to keep the process footprint tiny.
 - Click and hover hit-testing only counts the icon tiles themselves
   (`[padding + i*(icon_size+padding), +icon_size)`); clicks in the
   padding gaps or in the empty space below the last icon do nothing.
+- Hover fills the hovered entry's whole slot row edge to edge:
+  full dock width and the full slot (tile plus surrounding
+  padding). The first row touches the top edge, the last row runs
+  down to the bottom edge; the shape mask keeps the rounded
+  corners round and the border is drawn on top.
+- All painting goes into an offscreen pixmap first and reaches the
+  window in a single `XCopyArea`, so hover changes and reloads do
+  not flicker.
 - Paints a thin polybar-style accent border (`BORDER_WIDTH` = 2 px
   in `draw.c`) on the top, bottom and right edge; the left edge
   sits flush against the screen border and stays bare. At the
