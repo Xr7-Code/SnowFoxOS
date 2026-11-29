@@ -36,6 +36,13 @@ void draw_init(DockDraw *d, Display *dpy, Window win, int width, int height,
     d->pal = *pal;
     d->gc = XCreateGC(dpy, win, 0, NULL);
 
+    /* Double-Buffering: alles wird in ein Offscreen-Pixmap gezeichnet
+     * und in einem Rutsch kopiert -- ohne das flackert jeder Hover-
+     * Wechsel, weil Hintergrund und Icons in zwei Schritten sichtbar
+     * werden. */
+    d->buf = XCreatePixmap(dpy, win, (unsigned)width, (unsigned)height,
+                           (unsigned)DefaultDepth(dpy, d->screen));
+
     imlib_context_set_display(dpy);
     imlib_context_set_visual(DefaultVisual(dpy, d->screen));
     imlib_context_set_colormap(DefaultColormap(dpy, d->screen));
@@ -43,7 +50,7 @@ void draw_init(DockDraw *d, Display *dpy, Window win, int width, int height,
 
 static void draw_background(DockDraw *d) {
     XSetForeground(d->dpy, d->gc, d->pal.bg);
-    XFillRectangle(d->dpy, d->win, d->gc, 0, 0,
+    XFillRectangle(d->dpy, d->buf, d->gc, 0, 0,
                    (unsigned)d->width, (unsigned)d->height);
 }
 
@@ -81,19 +88,30 @@ static int resolve_icon_path(const DockDraw *d, const char *icon, char *out, siz
     return -1;
 }
 
-static void draw_icon(DockDraw *d, const DockEntry *e, int idx, int y) {
+static void draw_icon(DockDraw *d, const DockEntry *e, int idx, int y, int last) {
     int x = d->padding;
     int size = d->icon_size;
 
-    unsigned long tile_bg = (idx == d->hover_index) ? d->pal.accent : d->pal.bg;
-    unsigned long tile_fg = (idx == d->hover_index) ? d->pal.bg     : d->pal.fg;
-
-    XSetForeground(d->dpy, d->gc, tile_bg);
-    XFillRectangle(d->dpy, d->win, d->gc, x, y, (unsigned)size, (unsigned)size);
+    /* Hover fuellt die ganze Zeile des Eintrags randlos: volle
+     * Dock-Breite und den kompletten Slot (Tile + umliegendes
+     * Padding).  Zeile 0 stoesst oben an den Rand, die letzte Zeile
+     * unten; die runden Ecken schneidet die Shape-Maske ab, die
+     * Border wird spaeter darueber gezeichnet. */
+    int hovered = (idx == d->hover_index);
+    if (hovered) {
+        int step = d->icon_size + d->padding;
+        int y0   = y - d->padding;
+        int hh   = last ? (d->height - y0) : step;
+        if (y0 < 0) { hh += y0; y0 = 0; }
+        XSetForeground(d->dpy, d->gc, d->pal.accent);
+        XFillRectangle(d->dpy, d->buf, d->gc, 0, y0,
+                       (unsigned)d->width, (unsigned)hh);
+    }
+    unsigned long tile_fg = hovered ? d->pal.bg : d->pal.fg;
 
     char path[1024];
     if (resolve_icon_path(d, e->icon, path, sizeof(path)) == 0) {
-        imlib_context_set_drawable(d->win);
+        imlib_context_set_drawable(d->buf);
         Imlib_Image img = imlib_load_image(path);
         if (img) {
             imlib_context_set_image(img);
@@ -101,12 +119,12 @@ static void draw_icon(DockDraw *d, const DockEntry *e, int idx, int y) {
             imlib_free_image();
         } else {
             XSetForeground(d->dpy, d->gc, tile_fg);
-            XDrawRectangle(d->dpy, d->win, d->gc, x + 2, y + 2,
+            XDrawRectangle(d->dpy, d->buf, d->gc, x + 2, y + 2,
                            (unsigned)(size - 4), (unsigned)(size - 4));
         }
     } else {
         XSetForeground(d->dpy, d->gc, tile_fg);
-        XDrawRectangle(d->dpy, d->win, d->gc, x + 2, y + 2,
+        XDrawRectangle(d->dpy, d->buf, d->gc, x + 2, y + 2,
                        (unsigned)(size - 4), (unsigned)(size - 4));
     }
 }
@@ -128,19 +146,19 @@ static void draw_border(DockDraw *d) {
     XSetLineAttributes(d->dpy, d->gc, (unsigned)b, LineSolid, CapButt, JoinMiter);
 
     int x_end = (r > 0) ? w - r + 2 : w - 1;
-    XDrawLine(d->dpy, d->win, d->gc, 0, b / 2, x_end, b / 2);
-    XDrawLine(d->dpy, d->win, d->gc, 0, h - b / 2, x_end, h - b / 2);
+    XDrawLine(d->dpy, d->buf, d->gc, 0, b / 2, x_end, b / 2);
+    XDrawLine(d->dpy, d->buf, d->gc, 0, h - b / 2, x_end, h - b / 2);
 
     if (r > 0) {
         int pr = r - b / 2;
-        XDrawArc(d->dpy, d->win, d->gc,
+        XDrawArc(d->dpy, d->buf, d->gc,
                  w - 2 * r + b / 2, b / 2, 2 * pr, 2 * pr, 0, 90 * 64);
-        XDrawArc(d->dpy, d->win, d->gc,
+        XDrawArc(d->dpy, d->buf, d->gc,
                  w - 2 * r + b / 2, h - 2 * r + b / 2, 2 * pr, 2 * pr,
                  270 * 64, 90 * 64);
-        XDrawLine(d->dpy, d->win, d->gc, w - b / 2, r, w - b / 2, h - r);
+        XDrawLine(d->dpy, d->buf, d->gc, w - b / 2, r, w - b / 2, h - r);
     } else {
-        XDrawLine(d->dpy, d->win, d->gc, w - 1, b / 2, w - 1, h - b / 2);
+        XDrawLine(d->dpy, d->buf, d->gc, w - 1, b / 2, w - 1, h - b / 2);
     }
 
     XSetLineAttributes(d->dpy, d->gc, 0, LineSolid, CapButt, JoinMiter);
@@ -150,11 +168,13 @@ void draw_repaint(DockDraw *d, const DockConfig *cfg) {
     draw_background(d);
     int y = d->padding;
     for (int i = 0; i < cfg->n_entries; i++) {
-        draw_icon(d, &cfg->entries[i], i, y);
+        draw_icon(d, &cfg->entries[i], i, y, i == cfg->n_entries - 1);
         y += d->icon_size + d->padding;
         if (y + d->icon_size > d->height) break;
     }
     draw_border(d);
+    XCopyArea(d->dpy, d->buf, d->win, d->gc, 0, 0,
+              (unsigned)d->width, (unsigned)d->height, 0, 0);
     XFlush(d->dpy);
 }
 
@@ -290,6 +310,7 @@ void draw_tooltip_hide(DockDraw *d) {
 }
 
 void draw_cleanup(DockDraw *d) {
+    if (d->buf) { XFreePixmap(d->dpy, d->buf); d->buf = 0; }
     if (d->gc) { XFreeGC(d->dpy, d->gc); d->gc = 0; }
     if (tip_gc) { XFreeGC(d->dpy, tip_gc); tip_gc = 0; }
     if (tip_font) { XFreeFont(d->dpy, tip_font); tip_font = NULL; }
