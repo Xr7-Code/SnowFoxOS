@@ -33,6 +33,11 @@ _snowfox_source_dir() {
         local home_src="$real_home/SnowFoxOS"
         [[ -d "$home_src" && -f "$home_src/install.sh" ]] && { echo "$home_src"; return; }
     fi
+    # 3. Installed package location (see header comment)
+    if [[ -d "/usr/local/share/snowfox" && -f "/usr/local/share/snowfox/install.sh" ]]; then
+        echo "/usr/local/share/snowfox"
+        return
+    fi
     echo ""
 }
 
@@ -114,12 +119,24 @@ cmd_update() {
         fi
 
         # ── 2c. Lib (theme_engine + other libs) ─────────────
+        # theme_engine.sh is what 'snowfox theme' actually sources at runtime
+        # (cli/theme.sh resolves ../lib relative to the installed CLI dir), so
+        # a stale copy here means every theme render keeps using old renderers.
         if [[ -d "$src_dir/lib" ]]; then
-            info "Updating lib → /usr/local/lib/snowfox/lib/"
-            mkdir -p /usr/local/lib/snowfox/lib
-            cp "$src_dir/lib/"*.sh /usr/local/lib/snowfox/lib/
-            chmod 0644 /usr/local/lib/snowfox/lib/*.sh
-            ok "Lib scripts updated"
+            if [[ ! -f "$src_dir/lib/theme_engine.sh" ]]; then
+                warn "theme_engine.sh missing in $src_dir/lib — lib update skipped"
+            else
+                info "Updating lib → /usr/local/lib/snowfox/lib/"
+                mkdir -p /usr/local/lib/snowfox/lib
+                cp "$src_dir/lib/"*.sh /usr/local/lib/snowfox/lib/
+                chmod 0644 /usr/local/lib/snowfox/lib/*.sh
+                if cmp -s "$src_dir/lib/theme_engine.sh" \
+                          /usr/local/lib/snowfox/lib/theme_engine.sh; then
+                    ok "Lib scripts updated (theme_engine.sh verified)"
+                else
+                    warn "theme_engine.sh copy mismatch — re-run 'snowfox up'"
+                fi
+            fi
         fi
 
         # ── 2d. User configs (polybar, rofi, dunst, …) ──────
@@ -167,6 +184,7 @@ cmd_update() {
                 sudo -u "$_cfg_user" \
                     HOME="$target_home" \
                     XDG_CONFIG_HOME="$target_home/.config" \
+                    DISPLAY="${DISPLAY:-:0}" \
                     SNOWFOX_REAPPLY_THEME="$saved_theme" \
                     bash -c "source '$theme_engine' && theme_apply \"\$SNOWFOX_REAPPLY_THEME\"" \
                     && ok "Theme '$saved_theme' re-applied" \
