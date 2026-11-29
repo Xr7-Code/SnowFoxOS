@@ -26,11 +26,12 @@ exec --no-startup-id foxdock
 
 # ── Gaps ────────────────────────────────────────────────────
 # Gaps gelten immer, auch bei nur einem Fenster (smart_gaps off).
-# links: foxdock belegt 44 px (6 padding + 32 icon + 6 padding) und ist
-# override-redirect -- i3 reserviert dafuer keinen Platz, daher die
-# feste linke Gap von 50 px (44 Dock + 6 Luft).
+# innen und aussen gleichwertig (8), damit das Gesamtbild gleichmaessig
+# ist.  links: foxdock belegt 44 px (6 padding + 32 icon + 6 padding)
+# und ist override-redirect -- i3 reserviert dafuer keinen Platz,
+# daher die feste linke Gap von 50 px (44 Dock + 6 Luft).
 gaps inner 8
-gaps outer 4
+gaps outer 8
 gaps left 50
 smart_gaps off
 smart_borders on
