@@ -91,18 +91,14 @@ theme (`48x48`, `32x32`, `scalable` under
 separators, `;` and control characters are rejected, and the
 name is capped at 63 bytes.
 
-Raster formats (PNG, XPM) are preferred over SVG: depending on
-the imlib2 build, SVG is either not decodable at all or decodes
-to garbage. If only an SVG exists, it is rasterized once via
-`rsvg-convert`, `inkscape`, `convert` or `magick` (whichever is
-found first) and cached under `~/.cache/foxdock/`; the cache key
-includes size and mtime of the source file. Without a
-rasterizer a placeholder rectangle is drawn instead; SnowFoxOS
-therefore installs `librsvg2-bin`.
+PNG, XPM and SVG are loaded directly through imlib2; no external
+rasterizer is needed. If imlib2 decodes an icon to a degenerate
+size (smaller than 4x4 px), a placeholder rectangle is drawn
+instead.
 
 With `FOXDOCK_DEBUG=1` each icon logs its resolved file and the
 dimensions imlib2 decoded, plus the reason for any fallback
-(not found / not decodable / degenerate size / no rasterizer).
+(not found / not decodable / degenerate size).
 
 ## Tooltip
 

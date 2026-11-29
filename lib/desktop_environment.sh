@@ -16,7 +16,7 @@ apt-get install -y \
     libdbusmenu-gtk3-4 redshift scrot brightnessctl playerctl \
     network-manager bluez \
     fonts-inter fonts-dejavu fonts-liberation fonts-noto-color-emoji \
-    papirus-icon-theme librsvg2-bin arc-theme gtk2-engines-murrine \
+    papirus-icon-theme arc-theme gtk2-engines-murrine \
     qt5-style-kvantum xsettingsd lxpolkit lxappearance \
     xss-lock xserver-xorg-input-libinput rxvt-unicode \
     cups cups-bsd cups-client printer-driver-splix
