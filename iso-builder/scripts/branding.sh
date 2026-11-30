@@ -33,7 +33,7 @@ ib_info "applying installer branding: volid=$VOLID, GRUB theme"
 
 # --- 1. GRUB menu theme -----------------------------------------
 # Extract the installer grub.cfg, point it at the snowfox theme and
-# re-add both into a fresh image. /EFI/boot/grub.cfg sources
+# re-add both into the re-mastered image. /EFI/boot/grub.cfg sources
 # /boot/grub/grub.cfg, so one change covers BIOS and UEFI menus.
 WORK="$BRAND_TMP"
 rm -rf "$WORK"
@@ -51,24 +51,60 @@ export theme"
 mkdir -p "$WORK/out/boot/grub/themes"
 cp -a "$THEME_SRC" "$WORK/out/boot/grub/themes/snowfox"
 
-# --- 2. Re-master with new volume id, replaying the boot config --
+# --- 2. Re-master with new volume id -----------------------------
+# xorriso modify mode with -boot_image any keep copies isolinux.bin
+# verbatim, including its boot info table (bytes 8-63: own extent
+# LBA, length, checksum). The boot file lands at a different extent
+# in the re-mastered image, so isolinux loads garbage and dies with
+# "Image checksum error, sorry...". Instead, extract the full tree
+# and replay the ORIGINAL master command: debian-cd records it in
+# /.disk/mkisofs, and its -boot-info-table option re-patches
+# isolinux.bin (plus isohybrid MBR and EFI boot) for the new layout.
 BRANDED="$WORK/snowfoxos-branded.iso"
-xorriso -indev "$ISO" \
-    -outdev "$BRANDED" \
-    -volid "$VOLID" \
-    -map "$WORK/out/boot/grub/themes/snowfox" /boot/grub/themes/snowfox \
-    -rm_r /boot/grub/grub.cfg -- \
-    -map "$WORK/out/boot/grub/grub.cfg" /boot/grub/grub.cfg \
-    -boot_image any keep \
-    -compliance no_emul_toc \
-    >/dev/null 2>&1 || ib_die "xorriso re-master failed — keeping the unbranded ISO"
+ISOHDPFX="/usr/lib/ISOLINUX/isohdpfx.bin"
+[[ -f "$ISOHDPFX" ]] \
+    || ib_die "$ISOHDPFX missing (isolinux package) — keeping the unbranded ISO"
+
+TREE="$WORK/cdbuild"
+rm -rf "$TREE"
+mkdir -p "$TREE"
+if ! xorriso -osirrox on -indev "$ISO" -extract / "$WORK/cdroot" >/dev/null 2>&1; then
+    ib_die "cannot extract the ISO tree — keeping the unbranded ISO"
+fi
+RECORDED="$WORK/cdroot/.disk/mkisofs"
+[[ -f "$RECORDED" ]] \
+    || ib_die "ISO has no .disk/mkisofs record — keeping the unbranded ISO"
+REC="$(cat "$RECORDED")"
+REC="${REC#*xorriso -as mkisofs }"
+
+# The master merged boot1/ (BIOS isolinux files) into the ISO root;
+# split them back out so the recorded sources resolve again.
+if [[ "$REC" =~ boot1[[:space:]]+CD1[[:space:]]*$ ]] && [[ -d "$WORK/cdroot/isolinux" ]]; then
+    mkdir -p "$TREE/boot1"
+    mv "$WORK/cdroot/isolinux" "$TREE/boot1/isolinux"
+fi
+mv "$WORK/cdroot" "$TREE/CD1"
+
+REC="$(printf '%s\n' "$REC" | sed \
+    -e "s|-V '[^']*'|-V '$VOLID'|" \
+    -e "s|-o [^ ][^ ]*|-o $BRANDED|" \
+    -e "s|-isohybrid-mbr [^ ][^ ]*|-isohybrid-mbr $ISOHDPFX|")"
+
+(
+    cd "$TREE"
+    # shellcheck disable=SC2294,SC2086
+    eval "xorriso -as mkisofs $REC"
+) >"$WORK/remaster.log" 2>&1 \
+    || { tail -n 40 "$WORK/remaster.log" >&2; ib_die "xorriso re-master failed — keeping the unbranded ISO"; }
 
 # --- 3. Sanity: boot files and overlay must survive --------------
 (7z l -ba "$BRANDED" | awk '{print $NF}' | sort -u) > "$WORK/files.txt"
-for f in boot/grub/grub.cfg simple-cdd/snowfox-overlay.tar.gz; do
+for f in boot/grub/grub.cfg simple-cdd/snowfox-overlay.tar.gz boot/grub/efi.img; do
     grep -Fx "$f" "$WORK/files.txt" >/dev/null \
         || ib_die "branding removed $f from the image — keeping the unbranded ISO"
 done
+grep -E '^(boot/)?isolinux/isolinux\.bin$' "$WORK/files.txt" >/dev/null \
+    || ib_die "branding removed isolinux.bin from the image — keeping the unbranded ISO"
 
 mv -f "$BRANDED" "$ISO"
 rm -rf "$WORK"

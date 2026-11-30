@@ -123,8 +123,9 @@ Environment overrides:
 | `--arch`, `--language`, `--country`, `--iso-volume` CLI flags | not offered as CLI options | set via the generated `--conf` file (`arch`, `locale`, `keyboard`); `language`/`country`/volume-id are not supported and stay at d-i defaults (localization stays interactive by design) |
 | `--extra-files overlay/` | not offered | overlay packed as `snowfox-overlay.tar.gz`, shipped via `profiles/snowfox.extra` → `/cdrom/simple-cdd/` |
 | `cp -a /cdrom/snowfox` in late_command | files land under `/cdrom/simple-cdd/` | late_command extracts the tarball from `/cdrom/simple-cdd/` |
-| ISO volume id settable | not supported | dropped |
+| ISO volume id settable | not supported at build time | set post-build by `scripts/branding.sh` (re-master, see below) |
 | single `build-simple-cdd` call | partial mirror lacks DEP-11 metadata and some xorriso builds lack Jigdo support | two-stage build (`--mirror-only`, then dep11 files fetched from the upstream Release, then `--build-only`) with `NONFREE_COMPONENTS` exported and `MAXJIGDOS=0` |
+| n/a | xorriso modify mode (`-boot_image any keep`) does not re-patch the isolinux boot info table → ISO dies with `Image checksum error` | branding re-masters from a full tree extract, replaying the original master command recorded by debian-cd in `/.disk/mkisofs` (needs the `isolinux` package for `isohdpfx.bin`) |
 
 ## Pool completeness (release blocker)
 
