@@ -5,10 +5,12 @@
 # ============================================================
 #  Runs inside the target chroot (in-target), after d-i has
 #  finished. Called from the preseed late_command:
-#    cp /cdrom/simple-cdd/snowfox-overlay.tar.gz /target/
-#    ; in-target mkdir -p /snowfox-install
-#    ; in-target tar -xzf /snowfox-overlay.tar.gz -C /snowfox-install
+#    in-target mkdir -p /snowfox-install
+#    ; tar -xzf /cdrom/simple-cdd/snowfox-overlay.tar.gz
+#        -C /target/snowfox-install
 #    ; in-target bash /snowfox-install/late.sh
+#  (simple-cdd ships the overlay via profiles/snowfox.extra to
+#  /cdrom/simple-cdd/ — see iso-builder/scripts/20-build-iso.sh.)
 #
 #  Order:
 #    10-apt-policy.sh   — APT policy, sources, apt-get update
