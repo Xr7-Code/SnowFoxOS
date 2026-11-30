@@ -1,0 +1,12 @@
+# Firmware for the installer environment and the ISO pool
+# (d-i needs WLAN + GPU firmware at install time, before any
+# late_command runs). Hand-maintained per ISO work order §5 —
+# these are firmware blobs, not installed by lib/ package arrays.
+firmware-linux
+firmware-amd-graphics
+firmware-nvidia-gsp
+firmware-realtek
+firmware-iwlwifi
+firmware-atheros
+firmware-brcm80211
+firmware-misc-nonfree
