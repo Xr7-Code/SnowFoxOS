@@ -69,6 +69,12 @@ CONF="$WORK/simple-cdd.conf"
 # Keep the workspace (partial mirror, several GB) between runs;
 # only the profiles and the conf are regenerated.
 cd "$WORK"
+# simple-cdd 0.6.9 does not map MIRROR_COMPONENTS to debian-cd's
+# NONFREE_COMPONENTS, which which_deb splits unguarded ("Use of
+# uninitialized value") — non-free/non-free-firmware pool entries
+# would not resolve. Export it explicitly; environment propagates
+# to the debian-cd tools.
+export NONFREE_COMPONENTS="non-free non-free-firmware"
 build-simple-cdd --conf "$CONF" --verbose
 
 # --- pick up the result -----------------------------------------
