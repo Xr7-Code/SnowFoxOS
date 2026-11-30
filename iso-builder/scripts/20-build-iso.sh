@@ -57,8 +57,11 @@ CONF="$WORK/simple-cdd.conf"
     echo "debian_mirror=\"$DEBIAN_MIRROR\""
     echo "security_mirror=\"$SECURITY_MIRROR\""
     echo "mirror_components=\"$MIRROR_COMPONENTS\""
-    echo "locale=\"$LOCALE\""
-    echo "keyboard=\"$KEYBOARD\""
+    # No locale/keyboard here: simple-cdd would turn them into
+    # debian-installer/locale and keymap boot params, which preseed
+    # (and thereby skip) the standard d-i localization questions.
+    # The installed system picks up the user's interactive answers via
+    # lib/locale_setup.sh in the iso-base phase.
     echo "DISKTYPE=\"$DISKTYPE\""
     # Auto-boot the default menu entry after 5 s (syslinux TIMEOUT is in
     # deciseconds; simple-cdd rewrites d-i's `timeout 0` and derives

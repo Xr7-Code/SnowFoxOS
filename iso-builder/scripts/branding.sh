@@ -127,17 +127,12 @@ fi
 # ISO without it (no preseed, no serial console). Inject the same
 # parameters ourselves, guarded per line, so the preseed, the snowfox
 # profile and the serial console are always active.
+# Localization (locale/keymap) is deliberately NOT injected: d-i must
+# ask the standard Debian questions (language -> location -> keyboard).
+# The answers flow into the installed system via lib/locale_setup.sh.
 PARAMS="preseed/file=/cdrom/simple-cdd/default.preseed"
 if [[ "${SERIAL_CONSOLE:-false}" == "true" ]]; then
     PARAMS+=" console=ttyS0,115200 console=tty0"
-fi
-if [[ -n "${LOCALE:-}" ]]; then
-    PARAMS+=" debian-installer/locale=${LOCALE}"
-fi
-if [[ -n "${KEYBOARD:-}" ]]; then
-    PARAMS+=" console-keymaps-at/keymap=${KEYBOARD}"
-    PARAMS+=" keyboard-configuration/xkb-keymap=${KEYBOARD}"
-    PARAMS+=" keyboard-configuration/layout=${KEYBOARD}"
 fi
 PARAMS+=" simple-cdd/profiles=snowfox"
 

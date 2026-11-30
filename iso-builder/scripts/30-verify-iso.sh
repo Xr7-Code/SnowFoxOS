@@ -77,6 +77,15 @@ if grep -rEq 'Graphical install' "$TMP/extract/isolinux" "$TMP/extract/boot/grub
 fi
 ib_ok "boot menu: text-mode install only (no Graphical install entry)"
 
+# Localization must stay interactive (standard Debian questions:
+# language -> location -> keyboard). A preseeded locale/keymap boot
+# param would silently skip those questions.
+if grep -rEq 'debian-installer/locale=|console-keymaps-at/keymap=|keyboard-configuration/(xkb-keymap|layout)=' \
+        "$TMP/extract/isolinux" "$TMP/extract/boot/grub/grub.cfg"; then
+    ib_die "boot entries preseed locale/keymap — d-i localization questions must stay interactive"
+fi
+ib_ok "localization: no locale/keymap preseed in boot entries (interactive d-i questions)"
+
 (7z x -y -o"$TMP/extract" "$ISO" simple-cdd/snowfox.preseed simple-cdd/snowfox-overlay.tar.gz >/dev/null) \
     || ib_die "cannot extract preseed/overlay from the ISO"
 
