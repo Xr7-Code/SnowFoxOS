@@ -15,12 +15,15 @@ IB_SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 IB_ROOT="$(cd "$IB_SCRIPT_DIR/.." && pwd)"
 REPO_ROOT="$(cd "$IB_ROOT/.." && pwd)"
 
+# Overridable for hosts where the repo directory sits on a small
+# filesystem (CI runners): the partial mirror needs ~25 GB.
+IB_OUTPUT_DIR="${ISO_BUILDER_OUTPUT_DIR:-$IB_ROOT/output}"
+
 # shellcheck disable=SC2034  # consumed by the step scripts
 IB_CONFIG="$IB_ROOT/config/build.conf"
 # shellcheck disable=SC2034  # consumed by gen-package-list.sh
 IB_CONFIG_DIR="$IB_ROOT/config"
-# shellcheck disable=SC2034  # consumed by the step scripts
-IB_OUTPUT_DIR="$IB_ROOT/output"
+# (IB_OUTPUT_DIR is set above, env-overridable)
 # shellcheck disable=SC2034  # consumed by the step scripts
 IB_OVERLAY_DIR="$IB_ROOT/overlay"
 # shellcheck disable=SC2034  # consumed by 20-build-iso.sh
@@ -31,6 +34,10 @@ if [[ ! -r "$IB_CONFIG" ]]; then
     echo "iso-builder: missing $IB_CONFIG" >&2
     exit 1
 fi
+# Snapshot env-provided overrides BEFORE sourcing: build.conf assigns
+# unconditionally, but an explicitly exported variable must win (CI uses
+# this to pick the firstboot browser).
+_ENV_FIRSTBOOT_BROWSER="${FIRSTBOOT_INSTALL_BROWSER:-}"
 # shellcheck disable=SC1090  # build.conf is a plain config file, resolved at runtime
 source "$IB_CONFIG"
 
@@ -45,7 +52,7 @@ KEYBOARD="${KEYBOARD:-de}"
 ISO_VERSION="${ISO_VERSION:-}"
 DISKTYPE="${DISKTYPE:-DVD}"
 MAX_ISO_GB="${MAX_ISO_GB:-4}"
-FIRSTBOOT_INSTALL_BROWSER="${FIRSTBOOT_INSTALL_BROWSER:-none}"
+FIRSTBOOT_INSTALL_BROWSER="${_ENV_FIRSTBOOT_BROWSER:-${FIRSTBOOT_INSTALL_BROWSER:-none}}"
 GPG_KEY="${GPG_KEY:-}"
 
 case "$DISKTYPE" in
