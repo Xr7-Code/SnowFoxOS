@@ -145,8 +145,11 @@ cat > "$EXPECT_SCRIPT" <<'EXPECT'
 # console. The BIOS path prints the ISOLINUX banner on serial; the
 # UEFI path's GRUB renders on VGA only (gfxterm is serial-silent) and
 # the kernel boots quiet, so there the first serial output is the
-# d-i TUI itself — either is a pass. Deep installer runs (partman,
-# locales, late.sh, full installs) are exercised on real hardware.
+# d-i TUI itself — either is a pass. Localization is interactive
+# (standard Debian questions), so the first d-i dialog is
+# "[!!] Select a language" — the [!!] dialog marker matches every
+# d-i question dialog. Deep installer runs (partman, late.sh, full
+# installs) are exercised on real hardware.
 if {[info exists env(ISO_BUILDER_BOOT_TIMEOUT)]} {
     set overall $env(ISO_BUILDER_BOOT_TIMEOUT)
 } else {
@@ -161,7 +164,7 @@ spawn qemu-system-x86_64 -m 2048 -no-reboot -nographic \
 
 set timeout $overall
 expect {
-    -re "ISOLINUX|boot:|GNU/GRUB|GRUB |Linux version|Debian installer main menu|Loading additional components" { puts "BOOT_OK" }
+    -re {ISOLINUX|boot:|GNU/GRUB|GRUB |Linux version|\[!!\]|Debian installer main menu|Loading additional components|Select a language} { puts "BOOT_OK" }
     timeout { puts "BOOT_TIMEOUT_BOOTLOADER"; exit 1 }
     eof { puts "BOOT_EOF"; exit 1 }
 }
