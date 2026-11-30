@@ -39,7 +39,7 @@ cp "$REPO_ROOT/installer/preseed/snowfox.preseed" "$WORK/profiles/snowfox.presee
 # --- profiles/snowfox.packages ← generated + firmware lists ----
 grep -v '^#' "$IB_CONFIG_DIR/packages.base.list" | grep -v '^$' > "$WORK/profiles/snowfox.packages"
 grep -v '^#' "$IB_CONFIG_DIR/packages.firmware.list" | grep -v '^$' >> "$WORK/profiles/snowfox.packages"
-sort -u -o "$WORK/profiles/snowfox.packages" "$WORK/profiles/snowfox.packages"
+LC_ALL=C sort -u -o "$WORK/profiles/snowfox.packages" "$WORK/profiles/snowfox.packages"
 PKG_COUNT="$(grep -vc '^$' "$WORK/profiles/snowfox.packages")"
 ib_ok "profile package list: $PKG_COUNT packages"
 
