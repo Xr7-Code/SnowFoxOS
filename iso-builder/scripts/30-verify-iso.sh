@@ -114,6 +114,7 @@ set log [lindex $argv 1]
 set extra [lrange $argv 2 end]
 log_file -noappend $log
 spawn qemu-system-x86_64 -m 2048 -no-reboot -nographic \
+    -monitor tcp:127.0.0.1:4444,server,nowait \
     -cdrom $iso -boot d {*}$extra
 
 # Phase 1: the bootloader must reach its prompt/menu.
@@ -124,18 +125,27 @@ expect {
     eof { puts "BOOT_EOF"; exit 1 }
 }
 
-# Phase 2: the debian-installer boot menu (vesamenu, timeout 0)
-# waits indefinitely for input. Press Enter to boot the default
-# entry; keep sending it while the slow emulated machine catches up
-# (later presses go harmlessly to the kernel console). Success = the
-# kernel starting, visible on serial via console=ttyS0.
-set tries 0
-set timeout 60
-while {$tries < 15} {
-    send "\r"
+# Phase 2: the debian-installer boot menu (vesamenu) is part of the
+# syslinux advanced menu system, which does not support the serial
+# console at all (see syslinux wiki) — it renders on VGA only and
+# reads only the PS/2 keyboard. So Enter goes through the QEMU
+# monitor as real keyboard input until the kernel starts; kernel
+# output is on serial via console=ttyS0 (later Enter presses are
+# harmless kernel-console input).
+set deadline [expr {[clock seconds] + $overall}]
+set timeout 5
+while {[clock seconds] < $deadline} {
+    if {[catch {set mon [socket 127.0.0.1 4444]} err]} {
+        send_log "\n[monitor] connect failed: $err\n"
+    } else {
+        puts $mon "sendkey kp_enter"
+        flush $mon
+        after 200
+        close $mon
+    }
     expect {
         -re "Loading /|Loading Linux|Linux version" { puts "BOOT_OK"; exit 0 }
-        timeout { incr tries }
+        timeout { }
         eof { puts "BOOT_EOF"; exit 1 }
     }
 }
