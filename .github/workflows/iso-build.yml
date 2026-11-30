@@ -41,12 +41,15 @@ jobs:
         run: |
           sudo mkdir -p /mnt/snowfox-iso
           sudo chown -R "$USER:$USER" /mnt/snowfox-iso
+          mkdir -p "$HOME/.gnupg"
+          chmod 700 "$HOME/.gnupg"
 
       - name: Install build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             simple-cdd xorriso rsync genisoimage reprepro \
+            debian-archive-keyring \
             shellcheck qemu-system-x86 qemu-utils ovmf \
             expect p7zip-full gnupg curl
 
