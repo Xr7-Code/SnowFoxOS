@@ -46,7 +46,7 @@ for f in simple-cdd/snowfox-overlay.tar.gz simple-cdd/snowfox.preseed; do
 done
 ib_ok "overlay tarball and preseed present under /simple-cdd/"
 
-grep -Eq '^/(boot/grub|isolinux)/' "$TMP/files.txt" \
+grep -Eq '^(boot/grub|boot/isolinux|isolinux)/' "$TMP/files.txt" \
     || ib_die "no GRUB/isolinux boot configuration found on the image"
 ib_ok "boot configuration present"
 
