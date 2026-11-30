@@ -131,6 +131,7 @@ Environment overrides:
 | single `build-simple-cdd` call | partial mirror lacks DEP-11 metadata and some xorriso builds lack Jigdo support | two-stage build (`--mirror-only`, then dep11 files fetched from the upstream Release, then `--build-only`) with `NONFREE_COMPONENTS` exported and `MAXJIGDOS=0` |
 | n/a | xorriso modify mode (`-boot_image any keep`) does not re-patch the isolinux boot info table → ISO dies with `Image checksum error` | branding re-masters from a full tree extract, replaying the original master command recorded by debian-cd in `/.disk/mkisofs` (needs the `isolinux` package for `isohdpfx.bin`) |
 | n/a | simple-cdd's `use_serial_console` defaults to `console=ttyS0,115200` only — that would make `/dev/console` (and the interactive d-i UI) serial-only on real hardware | `serial_console_opts="ttyS0,115200 console=tty0"`: kernel log on both, d-i UI stays on VGA |
+| n/a | the d-i boot menu (`vesamenu.c32`) does not support the serial console (syslinux advanced menu system): renders on VGA only, reads only the PS/2 keyboard | boot test sends real Enter keys via the QEMU monitor (`-monitor tcp:…`, HMP `sendkey kp_enter`) until the kernel starts |
 
 ## Pool completeness (release blocker)
 
