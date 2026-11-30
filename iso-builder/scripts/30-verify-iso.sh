@@ -81,6 +81,12 @@ PKG_TOTAL="$(cat "$IB_CONFIG_DIR/packages.base.list" "$IB_CONFIG_DIR/packages.fi
 ib_ok "pool spot-check: all $PKG_TOTAL packages present"
 
 # --- 5. boot smoke test ----------------------------------------
+if [[ "${ISO_BUILDER_SKIP_BOOT_TESTS:-0}" == "1" ]]; then
+    ib_warn "ISO_BUILDER_SKIP_BOOT_TESTS=1 — skipping boot smoke tests (size + pool checks still enforced)"
+    ib_ok "verification complete (without boot tests): $ISO"
+    exit 0
+fi
+
 OVMF_CANDIDATES=(
     /usr/share/OVMF/OVMF_CODE_4M.fd
     /usr/share/OVMF/OVMF_CODE.fd

@@ -68,6 +68,35 @@ regular user.
 ./iso-builder/build.sh --no-verify      # build only
 ```
 
+Environment overrides:
+
+- `ISO_BUILDER_OUTPUT_DIR` — build/output directory (default `iso-builder/output`).
+  The partial mirror needs ~25 GB, so point this elsewhere on small filesystems.
+- `ISO_BUILDER_ALLOW_HOST=1` — skip the Debian 12 host check (CI runners).
+- `ISO_BUILDER_SKIP_BOOT_TESTS=1` — skip the QEMU boot smoke tests in
+  `30-verify-iso.sh` (size, preseed, overlay and pool checks still run).
+- `FIRSTBOOT_INSTALL_BROWSER` — exported value wins over `build.conf`
+  (`none|zen`): browser that firstboot installs after the ISO install.
+
+## CI / GitHub Actions
+
+`.github/workflows/iso-build.yml` builds the ISO on GitHub's runners:
+
+- **Button:** repository → *Actions* tab → **ISO build** → *Run workflow*.
+  Inputs: `run_boot_test` (QEMU boot smoke test on/off) and
+  `install_browser` (`none|zen`). Or via CLI:
+  `gh workflow run iso-build.yml`
+- **Automatic:** every push of a `v*` tag builds an ISO and attaches it
+  (≤ 2 GiB) plus `SHA256SUMS` to a GitHub release for that tag.
+- Artifacts (ISO + checksums, 14-day retention) are attached to every run.
+  The partial Debian mirror is cached across runs
+  (`simple-cdd-mirror-<os>-bookworm`), so only the first build is slow.
+- The runner is Ubuntu (not Debian 12), so the workflow sets
+  `ISO_BUILDER_ALLOW_HOST=1`; builds run on `/mnt` via
+  `ISO_BUILDER_OUTPUT_DIR` because the workspace disk is small.
+  No KVM on hosted runners — boot tests run under TCG emulation and take
+  a few minutes each.
+
 ## How the image is wired
 
 - **Profile:** `profiles/snowfox.preseed` ← `installer/preseed/snowfox.preseed`;
