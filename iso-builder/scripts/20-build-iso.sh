@@ -128,15 +128,14 @@ ISO_BUILT="$(find "$WORK/images" -maxdepth 1 -name '*.iso' -type f | head -n1)"
 ISO_FINAL="$IB_OUTPUT_DIR/snowfoxos-${VERSION}-${DIST}-${ARCH}.iso"
 mv -f "$ISO_BUILT" "$ISO_FINAL"
 
-# --- installer branding (post-build, conservative) --------------
-# Cosmetic only: a branding failure keeps the unbranded ISO instead
-# of failing the whole build (the image boots identically either way).
+# --- installer branding (post-build, required) -------------------
+# branding.sh also strips the Graphical install entries and injects
+# the kernel parameters (preseed/profile/serial) — without it the
+# ISO would boot the stock d-i menu and not preseed at all.
 if [[ "${BRANDING:-true}" == "true" ]]; then
-    if ! bash "$IB_SCRIPTS/branding.sh" "$ISO_FINAL"; then
-        ib_warn "installer branding failed — keeping the unbranded ISO"
-    fi
+    bash "$IB_SCRIPTS/branding.sh" "$ISO_FINAL"
 else
-    ib_info "BRANDING=false — skipping installer branding"
+    ib_warn "BRANDING=false — skipping installer branding (debugging only: stock d-i menu, no kernel-param injection)"
 fi
 
 ib_ok "ISO written: $ISO_FINAL ($(du -h "$ISO_FINAL" | cut -f1))"

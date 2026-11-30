@@ -73,8 +73,10 @@ Environment overrides:
 - `ISO_BUILDER_OUTPUT_DIR` — build/output directory (default `iso-builder/output`).
   The partial mirror needs ~25 GB, so point this elsewhere on small filesystems.
 - `ISO_BUILDER_ALLOW_HOST=1` — skip the Debian 12 host check (CI runners).
-- `ISO_BUILDER_SKIP_BOOT_TESTS=1` — skip the QEMU boot smoke tests in
+- `ISO_BUILDER_SKIP_BOOT_TESTS=1` — skip the QEMU boot smoke test in
   `30-verify-iso.sh` (size, preseed, overlay and pool checks still run).
+- `ISO_BUILDER_BOOT_TIMEOUT` — seconds the boot smoke test waits for the
+  bootloader banner (default 120; CI: 180).
 - `FIRSTBOOT_INSTALL_BROWSER` — exported value wins over `build.conf`
   (`none|zen`): browser that firstboot installs after the ISO install.
 
@@ -83,28 +85,34 @@ Environment overrides:
 `.github/workflows/iso-build.yml` builds the ISO on GitHub's runners:
 
 - **Button:** repository → *Actions* tab → **ISO build** → *Run workflow*.
-  Inputs: `run_boot_test` (QEMU boot smoke test on/off) and
-  `install_browser` (`none|zen`). Or via CLI:
-  `gh workflow run iso-build.yml`
+  Inputs: `boot_test` (`smoke|none` — small QEMU boot smoke test on/off;
+  deep install testing happens on real hardware) and `install_browser`
+  (`none|zen`). Or via CLI:
+  `gh workflow run iso-build.yml -f boot_test=smoke -f install_browser=zen`
 - **Automatic:** every push of a `v*` tag builds an ISO and attaches it
-  (≤ 2 GiB) plus `SHA256SUMS` to a GitHub release for that tag.
-- Artifacts (ISO + checksums, 14-day retention) are attached to every run.
+  (≤ 2 GiB) plus `SHA256SUMS` to a GitHub release for that tag. Tag
+  builds always run the boot smoke test.
+- Artifacts (ISO + checksums + boot logs + the simple-cdd tool logs
+  from `build/tmp/log/`, 14-day retention) are attached to every run.
   The partial Debian mirror is cached across runs
   (`simple-cdd-mirror-<os>-bookworm`), so only the first build is slow.
 - The build runs in a `debian:12` container on an Ubuntu runner; the
   build/verify/sign steps execute as an unprivileged `builder` user and
   write to `/mnt` via `ISO_BUILDER_OUTPUT_DIR` because the workspace
   disk is small.
-- No KVM on hosted runners — boot tests run under TCG emulation and
-  take a few minutes each. `expect` boots the default entry (the d-i
-  menu waits indefinitely for input) and requires kernel output on the
-  serial console; `ISO_BUILDER_BOOT_TIMEOUT` (CI: 900 s) bounds it.
-  The image auto-boots the default entry after 5 s (`BOOT_TIMEOUT="50"`
-  in the simple-cdd conf; d-i otherwise ships `timeout 0`, and the
-  syslinux menu system cannot be driven over serial at all), with the
-  QEMU-monitor Enter fallback kept in place. On failure the last 80
-  serial-log lines are printed to stderr and the log plus a VGA
-  screendump are copied next to the ISO for the artifact upload.
+- **Boot smoke test (small by design):** `expect` boots the ISO in QEMU
+  under SeaBIOS and OVMF (TCG — no KVM on hosted runners) and requires
+  the bootloader banner on the serial console
+  (`ISO_BUILDER_BOOT_TIMEOUT`, CI: 180 s, bound: default 120 s). It does
+  not drive the installer: the d-i menu system cannot be driven over
+  serial at all, and full installs (partman, locales, late.sh) are
+  validated on real hardware instead. Static gates before that check
+  the extracted boot configuration: non-zero auto-boot `TIMEOUT`
+  (`BOOT_TIMEOUT="50"` in the simple-cdd conf; d-i otherwise ships
+  `timeout 0`), `console=ttyS0` in the kernel parameters, and no
+  Graphical install entry left in either boot menu. On failure the
+  last 80 serial-log lines are printed to stderr and the log is copied
+  next to the ISO for the artifact upload.
 
 ## How the image is wired
 
@@ -136,8 +144,10 @@ Environment overrides:
 | single `build-simple-cdd` call | partial mirror lacks DEP-11 metadata and some xorriso builds lack Jigdo support | two-stage build (`--mirror-only`, then dep11 files fetched from the upstream Release, then `--build-only`) with `NONFREE_COMPONENTS` exported and `MAXJIGDOS=0` |
 | n/a | xorriso modify mode (`-boot_image any keep`) does not re-patch the isolinux boot info table → ISO dies with `Image checksum error` | branding re-masters from a full tree extract, replaying the original master command recorded by debian-cd in `/.disk/mkisofs` (needs the `isolinux` package for `isohdpfx.bin`) |
 | n/a | simple-cdd's `use_serial_console` defaults to `console=ttyS0,115200` only — that would make `/dev/console` (and the interactive d-i UI) serial-only on real hardware | `serial_console_opts="ttyS0,115200 console=tty0"`: kernel log on both, d-i UI stays on VGA |
-| n/a | the d-i boot menu (`vesamenu.c32`) does not support the serial console (syslinux advanced menu system): renders on VGA only, reads only the PS/2 keyboard — and d-i ships `timeout 0` (menu waits forever) | `BOOT_TIMEOUT="50"` in the simple-cdd conf: the menu auto-boots the default entry after 5 s (BIOS and UEFI); the boot test additionally sends Enter via the QEMU monitor as a fallback |
-| n/a | nothing checks the boot configuration until the (slow) boot test runs | verify extracts `isolinux/*.cfg` + `boot/grub/grub.cfg` and gates on `console=ttyS0` and a non-zero auto-boot `TIMEOUT` before any emulator starts |
+| n/a | the d-i boot menu (`vesamenu.c32`) does not support the serial console (syslinux advanced menu system): renders on VGA only, reads only the PS/2 keyboard — and d-i ships `timeout 0` (menu waits forever) | `BOOT_TIMEOUT="50"` in the simple-cdd conf: the menu auto-boots the default entry after 5 s (BIOS and UEFI) |
+| d-i defaults to the Graphical install entry (`gtk.cfg` holds `menu default`; the first grub menuentry is GRUB's default); the text-mode TUI is the supported path | same | `scripts/branding.sh` removes every Graphical install entry from both boot menus (isolinux gtk cfgs + grub menuentries) and makes `label install` the explicit `menu default` |
+| n/a | simple-cdd exports `KERNEL_PARAMS` for debian-cd to splice into the boot entries (preseed, profile, serial console) — but CI images provably reached the ISO without it | `scripts/branding.sh` injects the same parameters idempotently (guarded per line) into every isolinux `append` and grub `linux` line; simple-cdd tool logs (`build/tmp/log/`) are uploaded for diagnosis |
+| n/a | nothing checks the boot configuration until the (slow) boot test runs | verify extracts `isolinux/*.cfg` + `boot/grub/grub.cfg` and gates on `console=ttyS0`, a non-zero auto-boot `TIMEOUT` and a Graphical-install-free menu before any emulator starts |
 
 ## Pool completeness (release blocker)
 
