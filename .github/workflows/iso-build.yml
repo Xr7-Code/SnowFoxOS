@@ -37,6 +37,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Prepare build directory
+        run: |
+          sudo mkdir -p /mnt/snowfox-iso
+          sudo chown -R "$USER:$USER" /mnt/snowfox-iso
+
       - name: Install build dependencies
         run: |
           sudo apt-get update
