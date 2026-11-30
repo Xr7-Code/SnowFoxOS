@@ -48,6 +48,7 @@ set theme=/boot/grub/themes/snowfox/theme.txt
 export theme"
 { echo "$THEME_PREFIX"; cat "$WORK/grub.cfg"; } > "$WORK/out/boot/grub/grub.cfg"
 
+mkdir -p "$WORK/out/boot/grub/themes"
 cp -a "$THEME_SRC" "$WORK/out/boot/grub/themes/snowfox"
 
 # --- 2. Re-master with new volume id, replaying the boot config --

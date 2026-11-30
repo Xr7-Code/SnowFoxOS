@@ -117,8 +117,12 @@ ISO_FINAL="$IB_OUTPUT_DIR/snowfoxos-${VERSION}-${DIST}-${ARCH}.iso"
 mv -f "$ISO_BUILT" "$ISO_FINAL"
 
 # --- installer branding (post-build, conservative) --------------
+# Cosmetic only: a branding failure keeps the unbranded ISO instead
+# of failing the whole build (the image boots identically either way).
 if [[ "${BRANDING:-true}" == "true" ]]; then
-    bash "$IB_SCRIPTS/branding.sh" "$ISO_FINAL"
+    if ! bash "$IB_SCRIPTS/branding.sh" "$ISO_FINAL"; then
+        ib_warn "installer branding failed — keeping the unbranded ISO"
+    fi
 else
     ib_info "BRANDING=false — skipping installer branding"
 fi
