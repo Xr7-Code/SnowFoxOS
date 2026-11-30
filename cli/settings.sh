@@ -151,10 +151,12 @@ cmd_bluetooth() {
             ;;
         status)
             header "snowfox bt status"
-            local powered
+            local powered autoenable
             powered=$(bluetoothctl show 2>/dev/null | grep -oP 'Powered: \K\w+' || echo unknown)
+            autoenable=$(grep -oP '^AutoEnable=\K\w+' /etc/bluetooth/main.conf 2>/dev/null | tail -n1 || echo unknown)
             row "Adapter"      "$powered"
             row "Boot setting" "$(_bt_boot_setting)"
+            row "AutoEnable"   "${autoenable:-unknown}"
             row "Autostart"    "$([[ -f "$HOME/.config/autostart/snowfox-bt.desktop" ]] && echo installed || echo missing)"
             ;;
         boot-on|boot-off)
@@ -175,7 +177,9 @@ Exec=snowfox bt boot-apply
 Terminal=false
 X-GNOME-Autostart-enabled=true
 EOF
-            ok "bluetooth boot power: $state (applied at login)"
+            _bt_set_autoenable "$state" \
+                || warn "AutoEnable not updated — bluetooth may power on at boot anyway"
+            ok "bluetooth boot power: $state (applied at boot and at login)"
             ;;
         boot-apply)
             local state
@@ -188,6 +192,25 @@ EOF
             ;;
         *) err "usage: snowfox bt <on|off|toggle|status|boot-on|boot-off|boot-apply>"; return "$SNOWFOX_EXIT_ERROR" ;;
     esac
+}
+
+_bt_set_autoenable() {
+    local state="$1"
+    local val="false"
+    [[ "$state" == "on" ]] && val="true"
+    local conf="/etc/bluetooth/main.conf"
+    sudo -n true 2>/dev/null || return 1
+    if [[ -f "$conf" ]] && sudo grep -qE '^#?[[:space:]]*AutoEnable[[:space:]]*=' "$conf" 2>/dev/null; then
+        sudo sed -i -E "s/^#?[[:space:]]*AutoEnable[[:space:]]*=.*/AutoEnable=$val/" "$conf"
+    elif sudo mkdir -p /etc/bluetooth 2>/dev/null; then
+        if [[ -f "$conf" ]]; then
+            printf '\n[Policy]\nAutoEnable=%s\n' "$val" | sudo tee -a "$conf" >/dev/null
+        else
+            printf '[Policy]\nAutoEnable=%s\n' "$val" | sudo tee "$conf" >/dev/null
+        fi
+    else
+        return 1
+    fi
 }
 
 _bt_power() {
