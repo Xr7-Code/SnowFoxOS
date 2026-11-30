@@ -24,7 +24,7 @@ iso-builder/
 ├── build.sh                    # entry: runs scripts/00→40, tees to output/build-<ts>.log
 ├── .gitignore                  # output/, overlay/, cache/, mirror/
 ├── config/
-│   ├── build.conf              # DIST, ARCH, mirrors, LOCALE/KEYBOARD, DISKTYPE,
+│   ├── build.conf              # DIST, ARCH, mirrors, DISKTYPE,
 │   │                           # MAX_ISO_GB, FIRSTBOOT_INSTALL_BROWSER, GPG_KEY
 │   ├── snowfox.preseed → ../installer/preseed/snowfox.preseed
 │   ├── packages.base.list      # GENERATED from lib/ (never hand-maintained)
@@ -141,7 +141,7 @@ Environment overrides:
 
 | Work order §6 says | Bookworm simple-cdd 0.6.9 actually supports | Done here |
 |---|---|---|
-| `--arch`, `--language`, `--country`, `--iso-volume` CLI flags | not offered as CLI options | set via the generated `--conf` file (`arch`, `locale`, `keyboard`); `language`/`country`/volume-id are not supported and stay at d-i defaults (localization stays interactive by design) |
+| `--arch`, `--language`, `--country`, `--iso-volume` CLI flags | not offered as CLI options | set via the generated `--conf` file (`arch`); `language`/`country`/volume-id are not supported and stay at d-i defaults (localization stays fully interactive: standard Debian questions language → location → keyboard, answers inherited by the installed system via `lib/locale_setup.sh`) |
 | `--extra-files overlay/` | not offered | overlay packed as `snowfox-overlay.tar.gz`, shipped via `profiles/snowfox.extra` → `/cdrom/simple-cdd/` |
 | `cp -a /cdrom/snowfox` in late_command | files land under `/cdrom/simple-cdd/` | late_command extracts the tarball from `/cdrom/simple-cdd/` |
 | ISO volume id settable | not supported at build time | set post-build by `scripts/branding.sh` (re-master, see below) |
