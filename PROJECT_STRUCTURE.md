@@ -73,6 +73,7 @@ SnowFoxOS/
 │   ├── qemu-install-test.sh        # QEMU harness: --smoke (SeaBIOS+OVMF boot), --offline, --online
 │   └── expect-install.exp          # d-i driver over serial console (language/keyboard/user/partman)
 ├── docs/PACKAGES.md                # recommends-off audit method + ISO pool exclusions
+├── .github/workflows/iso-build.yml # CI: button-triggered (workflow_dispatch) + v* tag ISO builds
 ├── PROJECT_STRUCTURE.md            # this file
 ├── master-plan.md                  # v4 master plan (spec, prompts, roadmap)
 ├── README.md  LICENSE
