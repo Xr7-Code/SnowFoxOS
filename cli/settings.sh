@@ -178,7 +178,7 @@ Terminal=false
 X-GNOME-Autostart-enabled=true
 EOF
             _bt_set_autoenable "$state" \
-                || warn "AutoEnable not updated — bluetooth may power on at boot anyway"
+                || warn "AutoEnable not updated — bluetooth may power on at boot anyway (run with sudo: sudo snowfox bt $act)"
             ok "bluetooth boot power: $state (applied at boot and at login)"
             ;;
         boot-apply)
