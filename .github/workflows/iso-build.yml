@@ -89,6 +89,8 @@ jobs:
           path: |
             /mnt/snowfox-iso/output/*.iso
             /mnt/snowfox-iso/output/SHA256SUMS*
+            /mnt/snowfox-iso/output/boot-*.log
+            /mnt/snowfox-iso/output/boot-*.ppm
           if-no-files-found: error
           retention-days: 14
 

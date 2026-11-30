@@ -60,6 +60,14 @@ CONF="$WORK/simple-cdd.conf"
     echo "locale=\"$LOCALE\""
     echo "keyboard=\"$KEYBOARD\""
     echo "DISKTYPE=\"$DISKTYPE\""
+    # Auto-boot the default menu entry after 5 s (syslinux TIMEOUT is in
+    # deciseconds; simple-cdd rewrites d-i's `timeout 0` and derives
+    # GRUB's `set timeout=5` from it). Without this the vesamenu waits
+    # for a keypress forever — and its advanced menu system cannot be
+    # driven over the serial console at all, which is exactly what the
+    # boot tests rely on under -nographic. A real user can still
+    # interrupt the countdown with any arrow key.
+    echo 'BOOT_TIMEOUT="50"'
     if [[ "${SERIAL_CONSOLE:-false}" == "true" ]]; then
         echo 'use_serial_console="true"'
         # Kernel log on both serial and VGA; tty0 last so /dev/console
