@@ -55,6 +55,7 @@ jobs:
           apt-get install -y --no-install-recommends \
             simple-cdd xorriso rsync genisoimage reprepro \
             debian-archive-keyring mtools dose-extra pigz dctrl-tools \
+            distro-info-data \
             shellcheck qemu-system-x86 qemu-utils ovmf \
             expect p7zip-full gnupg curl
 
