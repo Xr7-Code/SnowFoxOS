@@ -31,6 +31,7 @@ jobs:
     env:
       ISO_BUILDER_OUTPUT_DIR: /mnt/snowfox-iso
       ISO_BUILDER_SKIP_BOOT_TESTS: ${{ github.event_name == 'workflow_dispatch' && !inputs.run_boot_test && '1' || '0' }}
+      ISO_BUILDER_BOOT_TIMEOUT: "900"
       FIRSTBOOT_INSTALL_BROWSER: ${{ github.event_name == 'workflow_dispatch' && inputs.install_browser || 'none' }}
 
     steps:
