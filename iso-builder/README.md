@@ -124,6 +124,7 @@ Environment overrides:
 | `--extra-files overlay/` | not offered | overlay packed as `snowfox-overlay.tar.gz`, shipped via `profiles/snowfox.extra` → `/cdrom/simple-cdd/` |
 | `cp -a /cdrom/snowfox` in late_command | files land under `/cdrom/simple-cdd/` | late_command extracts the tarball from `/cdrom/simple-cdd/` |
 | ISO volume id settable | not supported | dropped |
+| single `build-simple-cdd` call | partial mirror lacks DEP-11 metadata and some xorriso builds lack Jigdo support | two-stage build (`--mirror-only`, then dep11 files fetched from the upstream Release, then `--build-only`) with `NONFREE_COMPONENTS` exported and `MAXJIGDOS=0` |
 
 ## Pool completeness (release blocker)
 

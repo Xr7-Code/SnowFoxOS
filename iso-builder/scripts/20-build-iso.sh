@@ -77,6 +77,11 @@ cd "$WORK"
 # would not resolve. Export it explicitly; environment propagates
 # to the debian-cd tools.
 export NONFREE_COMPONENTS="non-free non-free-firmware"
+# Jigdo output is not needed, and some xorriso builds (Ubuntu) are
+# compiled without Jigdo Template Extraction — debian-cd's make_image
+# would abort with "Jigdo Template Extraction was not enabled at
+# compile time". MAXJIGDOS=0 makes it emit the plain ISO only.
+export MAXJIGDOS=0
 build-simple-cdd --conf "$CONF" --mirror-only --verbose
 
 # Stage 1b: simple-cdd's reprepro partial mirror downloads .debs and
