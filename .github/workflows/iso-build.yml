@@ -55,7 +55,7 @@ jobs:
           apt-get install -y --no-install-recommends \
             simple-cdd xorriso rsync genisoimage reprepro \
             debian-archive-keyring mtools dose-extra pigz dctrl-tools \
-            distro-info-data \
+            distro-info-data dosfstools cpio \
             shellcheck qemu-system-x86 qemu-utils ovmf \
             expect p7zip-full gnupg curl
 
@@ -64,6 +64,7 @@ jobs:
           id builder >/dev/null 2>&1 || useradd -m -s /bin/bash builder
           mkdir -p /mnt/snowfox-iso /home/builder/.gnupg
           chown -R builder:builder /mnt/snowfox-iso /home/builder
+          chmod 700 /home/builder/.gnupg
           chown -R builder:builder "$GITHUB_WORKSPACE"
 
       - name: Static checks
