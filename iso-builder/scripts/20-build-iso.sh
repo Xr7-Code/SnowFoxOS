@@ -78,4 +78,11 @@ ISO_BUILT="$(find "$WORK/images" -maxdepth 1 -name '*.iso' -type f | head -n1)"
 ISO_FINAL="$IB_OUTPUT_DIR/snowfoxos-${VERSION}-${DIST}-${ARCH}.iso"
 mv -f "$ISO_BUILT" "$ISO_FINAL"
 
+# --- installer branding (post-build, conservative) --------------
+if [[ "${BRANDING:-true}" == "true" ]]; then
+    bash "$IB_SCRIPTS/branding.sh" "$ISO_FINAL"
+else
+    ib_info "BRANDING=false — skipping installer branding"
+fi
+
 ib_ok "ISO written: $ISO_FINAL ($(du -h "$ISO_FINAL" | cut -f1))"

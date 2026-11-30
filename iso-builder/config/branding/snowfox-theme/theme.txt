@@ -1,0 +1,29 @@
+# SnowFoxOS installer GRUB theme (menu of the ISO itself only).
+# 2-color minimalism: one background, one accent (nightfox purple).
+# No alpha values, no font override — the default GRUB font keeps
+# the menu readable on every panel.
+desktop-image: "/boot/grub/themes/snowfox/background.png"
+desktop-color: "#1A1D23"
+title-color: "#9B59B6"
+title-font: "Unknown Regular 16"
+terminal-font: "Unknown Regular 16"
+
++ boot_menu {
+    top = 30%
+    left = 25%
+    width = 50%
+    item_height = 28
+    item_color = "#E5E9F0"
+    selected_item_color = "#1A1D23"
+    selected_item_pixmap_style = "select_*.png"
+    item_spacing = 4
+}
+
++ label {
+    top = 92%
+    left = 0%
+    width = 100%
+    align = "center"
+    color = "#8A919E"
+    text = "SnowFoxOS installer"
+}
