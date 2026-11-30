@@ -132,9 +132,12 @@ KVM_ARGS=()
 [[ -w /dev/kvm ]] && KVM_ARGS=(-enable-kvm -cpu host)
 
 cat > "$EXPECT_SCRIPT" <<'EXPECT'
-# Smoke test only: the bootloader must reach its prompt/menu on the
-# serial console. Deep installer runs (partman, locales, late.sh,
-# full installs) are exercised on real hardware, not in CI.
+# Smoke test only: the boot must reach the installer on the serial
+# console. The BIOS path prints the ISOLINUX banner on serial; the
+# UEFI path's GRUB renders on VGA only (gfxterm is serial-silent) and
+# the kernel boots quiet, so there the first serial output is the
+# d-i TUI itself — either is a pass. Deep installer runs (partman,
+# locales, late.sh, full installs) are exercised on real hardware.
 if {[info exists env(ISO_BUILDER_BOOT_TIMEOUT)]} {
     set overall $env(ISO_BUILDER_BOOT_TIMEOUT)
 } else {
@@ -149,7 +152,7 @@ spawn qemu-system-x86_64 -m 2048 -no-reboot -nographic \
 
 set timeout $overall
 expect {
-    -re "ISOLINUX|boot:|GNU/GRUB|GRUB " { puts "BOOT_OK" }
+    -re "ISOLINUX|boot:|GNU/GRUB|GRUB |Linux version|Debian installer main menu|Loading additional components" { puts "BOOT_OK" }
     timeout { puts "BOOT_TIMEOUT_BOOTLOADER"; exit 1 }
     eof { puts "BOOT_EOF"; exit 1 }
 }
