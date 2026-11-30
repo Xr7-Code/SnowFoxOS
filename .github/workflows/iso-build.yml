@@ -25,54 +25,59 @@ jobs:
   build:
     name: Build SnowFoxOS installer ISO
     runs-on: ubuntu-latest
+    container: debian:12
     timeout-minutes: 180
 
     env:
-      ISO_BUILDER_ALLOW_HOST: "1"
       ISO_BUILDER_OUTPUT_DIR: /mnt/snowfox-iso
       ISO_BUILDER_SKIP_BOOT_TESTS: ${{ github.event_name == 'workflow_dispatch' && !inputs.run_boot_test && '1' || '0' }}
       FIRSTBOOT_INSTALL_BROWSER: ${{ github.event_name == 'workflow_dispatch' && inputs.install_browser || 'none' }}
 
     steps:
+      - name: Install git (checkout prerequisite)
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates
+
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Prepare build directory
-        run: |
-          sudo mkdir -p /mnt/snowfox-iso
-          sudo chown -R "$USER:$USER" /mnt/snowfox-iso
-          mkdir -p "$HOME/.gnupg"
-          chmod 700 "$HOME/.gnupg"
+      - name: Cache partial Debian mirror
+        uses: actions/cache@v4
+        with:
+          path: /mnt/snowfox-iso/build/tmp/mirror
+          key: simple-cdd-mirror-${{ runner.os }}-debian12-bookworm
+          restore-keys: simple-cdd-mirror-${{ runner.os }}-debian12-bookworm
 
       - name: Install build dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          apt-get update
+          apt-get install -y --no-install-recommends \
             simple-cdd xorriso rsync genisoimage reprepro \
-            debian-archive-keyring mtools dose-extra \
+            debian-archive-keyring mtools dose-extra pigz dctrl-tools \
             shellcheck qemu-system-x86 qemu-utils ovmf \
             expect p7zip-full gnupg curl
+
+      - name: Prepare unprivileged build user
+        run: |
+          id builder >/dev/null 2>&1 || useradd -m -s /bin/bash builder
+          mkdir -p /mnt/snowfox-iso /home/builder/.gnupg
+          chown -R builder:builder /mnt/snowfox-iso /home/builder
+          chown -R builder:builder "$GITHUB_WORKSPACE"
 
       - name: Static checks
         run: |
           shellcheck -x iso-builder/scripts/*.sh iso-builder/build.sh
           bash iso-builder/scripts/gen-package-list.sh --check
 
-      - name: Cache partial Debian mirror
-        uses: actions/cache@v4
-        with:
-          path: /mnt/snowfox-iso/build/tmp/mirror
-          key: simple-cdd-mirror-${{ runner.os }}-bookworm
-          restore-keys: simple-cdd-mirror-${{ runner.os }}-bookworm
-
       - name: Build ISO
-        run: ./iso-builder/build.sh --no-verify
+        run: runuser -u builder -- bash -c 'cd "$GITHUB_WORKSPACE" && ./iso-builder/build.sh --no-verify'
 
       - name: Verify ISO
-        run: bash iso-builder/scripts/30-verify-iso.sh
+        run: runuser -u builder -- bash -c 'cd "$GITHUB_WORKSPACE" && bash iso-builder/scripts/30-verify-iso.sh'
 
       - name: Sign / checksum
-        run: bash iso-builder/scripts/40-sign.sh
+        run: runuser -u builder -- bash -c 'cd "$GITHUB_WORKSPACE" && bash iso-builder/scripts/40-sign.sh'
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
@@ -84,23 +89,34 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Attach to release (tag builds only)
-        if: startsWith(github.ref, 'refs/tags/v')
+  release:
+    name: Attach ISO to release (tag builds only)
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: snowfoxos-iso
+          path: dist
+
+      - name: Attach assets to release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          cd /mnt/snowfox-iso/output
+          cd dist
           RELEASE_TAG="${GITHUB_REF_NAME}"
           ASSETS=("SHA256SUMS")
           [[ -f "SHA256SUMS.gpg" ]] && ASSETS+=("SHA256SUMS.gpg")
           ISO_FILE="$(find . -maxdepth 1 -name '*.iso' -print -quit)"
           if [[ -n "$ISO_FILE" ]]; then
-              SIZE_GB="$(du -m "$ISO_FILE" | cut -f1)"
-              if ((SIZE_GB < 2000)); then
+              SIZE_MB="$(du -m "$ISO_FILE" | cut -f1)"
+              if ((SIZE_MB < 2000)); then
                   ASSETS+=("$ISO_FILE")
               else
-                  echo "ISO is ${SIZE_GB} MiB — above the 2 GiB release-asset limit, attaching checksums only"
+                  echo "ISO is ${SIZE_MB} MiB — above the 2 GiB release-asset limit, attaching checksums only"
               fi
           fi
           gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
