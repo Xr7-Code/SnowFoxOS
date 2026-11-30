@@ -1,36 +1,43 @@
-# `installer/` — ISO preparation
+# `installer/` — ISO runtime payload
 
-This folder prepares the **ISO install path**: a bootable Debian 12
-installer that embeds a pristine repo snapshot and runs the same
-`install.sh` as the git-clone path, but non-interactively.
+This folder contains everything the ISO install needs *at runtime*:
 
-The actual `simple-cdd` build lives in a separate `iso-builder/`
-folder that is **not yet built** (see Master Plan §6). This folder
-contains everything the ISO needs *at runtime*:
-
-- `preseed/snowfox.preseed` — d-i preseed, verbatim from the v3
-  Work Order §2. Passwords are never preseeded.
-- `overlay/` — the scripts that the preseed `late_command` runs
-  inside the target chroot:
-  - `late.sh` — orchestrator
-  - `10-apt-policy.sh` — APT policy + sources
-  - `20-base.sh` — `install.sh --phase iso-base`
-  - `30-gpu.sh` — `install.sh --phase iso-gpu` (exit 75 = no network)
-  - `40-firstboot.sh` — installs the retry unit
-  - `firstboot/` — the retry unit + script
+- `preseed/snowfox.preseed` — d-i preseed. Localization
+  (language/country/keyboard) and all passwords stay interactive.
+  The `late_command` extracts the overlay tarball from
+  `/cdrom/simple-cdd/` into `/target/snowfox-install` and runs
+  `in-target bash /snowfox-install/late.sh`.
+- `overlay/` — the scripts the `late_command` runs inside the
+  target chroot:
+  - `late.sh` — orchestrator (user detect, SecureBoot warning,
+    build-stamp → `/etc/snowfox-build`, steps 10→40)
+  - `10-apt-policy.sh` — APT policy + components + `apt-get update`
+    (offline tolerated via `/var/lib/snowfox/net-offline`)
+  - `20-base.sh` — repo snapshot → `/opt/snowfox-src`,
+    `install.sh --phase iso-base --defaults`
+  - `30-gpu.sh` — `install.sh --phase iso-gpu --defaults`
+    (exit 75 = no network → `firstboot-pending` marker)
+  - `40-firstboot.sh` — installs the firstboot payload + unit
+  - `firstboot/` — the retry unit + script (also installs the
+    browser chosen by `FIRSTBOOT_INSTALL_BROWSER`, default none)
 - `phases.md` — what each phase does, and how `late.sh` maps to it.
 - `apt/99-snowfox` — the APT policy file installed on both paths.
 
-## Not in this folder
+## Building the ISO
 
-- `build.sh`, `scripts/00-40`, `config/build.conf` — these belong in
-  a future `iso-builder/` folder (Master Plan §6, deferred).
-- Installer branding (GRUB, splash) — also future `iso-builder/`.
+The simple-cdd build harness lives in [`iso-builder/`](../iso-builder/)
+and consumes this folder as its single source of truth — nothing here
+is duplicated there. Build with:
+
+```bash
+./iso-builder/build.sh
+```
 
 ## Layout mapping
 
-The v3 Work Order calls the runtime folder `iso-builder/overlay/snowfox/`.
-In v4 it is flattened to `installer/overlay/` — the extra `snowfox/`
-level was unnecessary. The preseed `late_command` was adjusted to
-match (`/cdrom/snowfox` → `/cdrom/snowfox`, same path, different
-source location).
+The v3 Work Order called the runtime folder
+`iso-builder/overlay/snowfox/`. In v4 the runtime payload is
+flattened to `installer/overlay/`; `iso-builder/scripts/10-prepare-overlay.sh`
+re-assembles it at build time (together with `build-stamp` and the
+`git archive HEAD` repo snapshot) into the tarball that simple-cdd
+ships via `profiles/snowfox.extra` to `/cdrom/simple-cdd/`.

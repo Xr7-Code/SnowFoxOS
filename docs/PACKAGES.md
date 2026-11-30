@@ -45,6 +45,48 @@ are needed (e.g. firmware blobs, language packs).
 4. Re-run the installer, confirm the log is empty for handled
    packages.
 
+## ISO pool (iso-builder)
+
+The ISO is built with simple-cdd `NORECOMMENDS=1`: the pool contains
+only the explicit package closure. `iso-builder/config/packages.base.list`
+is **generated** from the `lib/` package arrays and `apt-get install`
+calls of the ISO-path modules
+(`iso-builder/scripts/gen-package-list.sh`, freshness check with
+`--check`). It is never hand-maintained.
+
+Promoted from recommends to explicit in `lib/base_system.sh`
+(audited against the no-recommends policy, ISO work order §5):
+
+| Package | Why it must be explicit |
+|---|---|
+| `xserver-xorg`, `xserver-xorg-video-amdgpu`, `xserver-xorg-video-fbdev`, `xserver-xorg-video-vesa` | X must come up on every GPU with no recommends pulled from the pool |
+| `xserver-xorg-input-libinput` | input on all hardware |
+| `adwaita-icon-theme`, `hicolor-icon-theme` | GTK apps break without icon themes |
+| `shared-mime-info`, `desktop-file-utils` | MIME/`.desktop` handling |
+
+Already explicit in `lib/` (verified): `pipewire-pulse`, `pipewire-alsa`,
+`libspa-0.2-bluetooth`, `xdg-utils`, `xdg-user-dirs`, `fonts-liberation`,
+`fonts-dejavu`.
+
+Firmware for the installer environment (d-i needs WLAN + GPU firmware
+*before* any late_command runs) lives in
+`iso-builder/config/packages.firmware.list`:
+`firmware-linux`, `firmware-amd-graphics`, `firmware-nvidia-gsp`,
+`firmware-realtek`, `firmware-iwlwifi`, `firmware-atheros`,
+`firmware-brcm80211`, `firmware-misc-nonfree`.
+
+### Generator exclusions
+
+| Excluded | Reason |
+|---|---|
+| `linux-xanmod-lts-x64v3` | XanMod repo only; the offline ISO path boots the stock Debian kernel (exit-75 rule) |
+| `clang-19`, `lld-19` | not in bookworm; `kernel_drivers.sh` falls back to `clang`/`lld` |
+| `cuda-drivers-580`, `nvidia-vulkan-icd`, `libnvidia-encode1` | NVIDIA CUDA repo only (network-only path) |
+| `vlc`, `gimp`, `codium`, `onlyoffice-desktopeditors` | `ask_install` defaults to "no"; installed later via `snowfox stash` |
+| `yt-dlp`, `nodejs`, `gum` | full-phase only; `default_apps.sh` skips them on the ISO path |
+| `bookworm-backports` | suite name from a `-t` argument, not a package |
+| `*:i386` | no i386 packages in the pool (multiarch gets enabled in step 1; 32-bit libs arrive later via network) |
+
 ## Deferred to Prompt 8
 
 The final audit table (per package, with decision and rationale)

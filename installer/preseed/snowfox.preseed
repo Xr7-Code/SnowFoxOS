@@ -45,4 +45,4 @@ d-i debian-installer/splash boolean true
 #### Finish + handover to SnowFoxOS
 d-i cdrom-detect/eject boolean true
 d-i finish-install/reboot_in_progress note
-d-i preseed/late_command string cp -a /cdrom/snowfox /target/snowfox-install ; in-target bash /snowfox-install/late.sh
+d-i preseed/late_command string in-target mkdir -p /snowfox-install ; tar -xzf /cdrom/simple-cdd/snowfox-overlay.tar.gz -C /target/snowfox-install ; in-target bash /snowfox-install/late.sh

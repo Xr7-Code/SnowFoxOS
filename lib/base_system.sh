@@ -91,6 +91,9 @@ BASE_PACKAGES=(
     iw wireless-tools
     imagemagick bc
     xorg xserver-xorg-legacy xinit
+    xserver-xorg xserver-xorg-input-libinput \
+    xserver-xorg-video-amdgpu xserver-xorg-video-fbdev xserver-xorg-video-vesa
+    adwaita-icon-theme hicolor-icon-theme shared-mime-info desktop-file-utils
     x11-utils x11-xserver-utils
     xclip xdotool dbus-x11
     lm-sensors

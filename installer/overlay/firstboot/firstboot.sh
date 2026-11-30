@@ -43,4 +43,15 @@ else
     exit 0
 fi
 
+# 4. Optional browser from the ISO build configuration
+#    (FIRSTBOOT_INSTALL_BROWSER in iso-builder/config/build.conf,
+#    recorded in /etc/snowfox-build by the build). ISO installs
+#    never ship a browser in the pool.
+ISO_BROWSER="$(sed -n 's/^browser=//p' /etc/snowfox-build 2>/dev/null || true)"
+if [[ "$ISO_BROWSER" == "zen" ]] && command -v snowfox >/dev/null 2>&1; then
+    echo "[firstboot] installing browser: zen (FIRSTBOOT_INSTALL_BROWSER)"
+    snowfox stash install zen \
+        || echo "[firstboot] browser install failed — install later via: snowfox stash browser"
+fi
+
 echo "[firstboot] done"
