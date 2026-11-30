@@ -65,9 +65,11 @@ CONF="$WORK/simple-cdd.conf"
     fi
 } > "$CONF"
 
-# --- build ------------------------------------------------------
-# Keep the workspace (partial mirror, several GB) between runs;
-# only the profiles and the conf are regenerated.
+ib_require_cmds curl
+
+# --- build (two-stage: mirror, dep11 patch-up, image) ------------
+# Stage 1: mirror only. Keeps the partial mirror (several GB) between
+# runs; only the profiles and the conf are regenerated.
 cd "$WORK"
 # simple-cdd 0.6.9 does not map MIRROR_COMPONENTS to debian-cd's
 # NONFREE_COMPONENTS, which which_deb splits unguarded ("Use of
@@ -75,7 +77,32 @@ cd "$WORK"
 # would not resolve. Export it explicitly; environment propagates
 # to the debian-cd tools.
 export NONFREE_COMPONENTS="non-free non-free-firmware"
-build-simple-cdd --conf "$CONF" --verbose
+build-simple-cdd --conf "$CONF" --mirror-only --verbose
+
+# Stage 1b: simple-cdd's reprepro partial mirror downloads .debs and
+# Packages indices only, but debian-cd's generate_firmware_patterns
+# reads dists/<suite>/<component>/dep11/Components-<arch>.yml.(gz|xz)
+# for every firmware package and DIES when the file is missing.
+# Fetch the dep11 files listed in the upstream Release file.
+MIRROR="$WORK/tmp/mirror"
+RELEASE_URL="${DEBIAN_MIRROR}dists/${DIST}/Release"
+DEP11_PATHS="$(curl -fsSL --retry 3 "$RELEASE_URL" | awk '/dep11\// {print $3}' | sort -u || true)"
+if [[ -z "$DEP11_PATHS" ]]; then
+    ib_die "no dep11 entries found in $RELEASE_URL — cannot build firmware patterns"
+fi
+while IFS= read -r rel; do
+    dest="$MIRROR/dists/$DIST/$rel"
+    mkdir -p "$(dirname "$dest")"
+    if curl -fsSL --retry 3 "${DEBIAN_MIRROR}dists/${DIST}/${rel}" -o "$dest"; then
+        ib_info "dep11 metadata fetched: $rel"
+    else
+        rm -f "$dest"
+        ib_warn "dep11 metadata not available: $rel (continuing)"
+    fi
+done <<< "$DEP11_PATHS"
+
+# Stage 2: build the ISO from the now-complete local mirror.
+build-simple-cdd --conf "$CONF" --build-only --verbose
 
 # --- pick up the result -----------------------------------------
 ISO_BUILT="$(find "$WORK/images" -maxdepth 1 -name '*.iso' -type f | head -n1)"
