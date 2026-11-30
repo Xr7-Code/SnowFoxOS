@@ -99,7 +99,12 @@ Environment overrides:
   take a few minutes each. `expect` boots the default entry (the d-i
   menu waits indefinitely for input) and requires kernel output on the
   serial console; `ISO_BUILDER_BOOT_TIMEOUT` (CI: 900 s) bounds it.
-  On failure the last 80 serial-log lines are printed to stderr.
+  The image auto-boots the default entry after 5 s (`BOOT_TIMEOUT="50"`
+  in the simple-cdd conf; d-i otherwise ships `timeout 0`, and the
+  syslinux menu system cannot be driven over serial at all), with the
+  QEMU-monitor Enter fallback kept in place. On failure the last 80
+  serial-log lines are printed to stderr and the log plus a VGA
+  screendump are copied next to the ISO for the artifact upload.
 
 ## How the image is wired
 
@@ -131,7 +136,8 @@ Environment overrides:
 | single `build-simple-cdd` call | partial mirror lacks DEP-11 metadata and some xorriso builds lack Jigdo support | two-stage build (`--mirror-only`, then dep11 files fetched from the upstream Release, then `--build-only`) with `NONFREE_COMPONENTS` exported and `MAXJIGDOS=0` |
 | n/a | xorriso modify mode (`-boot_image any keep`) does not re-patch the isolinux boot info table → ISO dies with `Image checksum error` | branding re-masters from a full tree extract, replaying the original master command recorded by debian-cd in `/.disk/mkisofs` (needs the `isolinux` package for `isohdpfx.bin`) |
 | n/a | simple-cdd's `use_serial_console` defaults to `console=ttyS0,115200` only — that would make `/dev/console` (and the interactive d-i UI) serial-only on real hardware | `serial_console_opts="ttyS0,115200 console=tty0"`: kernel log on both, d-i UI stays on VGA |
-| n/a | the d-i boot menu (`vesamenu.c32`) does not support the serial console (syslinux advanced menu system): renders on VGA only, reads only the PS/2 keyboard | boot test sends real Enter keys via the QEMU monitor (`-monitor tcp:…`, HMP `sendkey kp_enter`) until the kernel starts |
+| n/a | the d-i boot menu (`vesamenu.c32`) does not support the serial console (syslinux advanced menu system): renders on VGA only, reads only the PS/2 keyboard — and d-i ships `timeout 0` (menu waits forever) | `BOOT_TIMEOUT="50"` in the simple-cdd conf: the menu auto-boots the default entry after 5 s (BIOS and UEFI); the boot test additionally sends Enter via the QEMU monitor as a fallback |
+| n/a | nothing checks the boot configuration until the (slow) boot test runs | verify extracts `isolinux/*.cfg` + `boot/grub/grub.cfg` and gates on `console=ttyS0` and a non-zero auto-boot `TIMEOUT` before any emulator starts |
 
 ## Pool completeness (release blocker)
 

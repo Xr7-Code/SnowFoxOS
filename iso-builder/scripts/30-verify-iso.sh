@@ -50,6 +50,23 @@ grep -Eq '^(boot/grub|boot/isolinux|isolinux)/' "$TMP/files.txt" \
     || ib_die "no GRUB/isolinux boot configuration found on the image"
 ib_ok "boot configuration present"
 
+(7z x -y -o"$TMP/extract" "$ISO" 'isolinux' boot/grub/grub.cfg >/dev/null) \
+    || ib_die "cannot extract the boot configuration from the ISO"
+
+# The boot menu must auto-boot the default entry: d-i ships `timeout 0`
+# (wait forever), and the syslinux advanced menu system cannot be driven
+# over serial at all — an ISO without a TIMEOUT needs a keypress from a
+# keyboard the boot test (and any headless machine) does not have.
+grep -Eiq '^TIMEOUT [1-9][0-9]*$' "$TMP/extract/isolinux/isolinux.cfg" \
+    || ib_die "isolinux.cfg has no auto-boot TIMEOUT — the boot menu would wait for a keypress forever"
+grep -Eq '^[[:space:]]*append .*console=ttyS0' "$TMP/extract/isolinux/"*.cfg \
+    || ib_die "isolinux boot entries lack console=ttyS0 — kernel output would never reach the serial console"
+grep -Eq '^set timeout=[1-9]' "$TMP/extract/boot/grub/grub.cfg" \
+    || ib_die "grub.cfg has no auto-boot timeout (UEFI path would wait for a keypress forever)"
+grep -Eq 'console=ttyS0' "$TMP/extract/boot/grub/grub.cfg" \
+    || ib_die "grub.cfg lacks console=ttyS0 — the UEFI boot would be silent on the serial console"
+ib_ok "boot configuration: serial console + auto-boot TIMEOUT present (BIOS and UEFI)"
+
 (7z x -y -o"$TMP/extract" "$ISO" simple-cdd/snowfox.preseed simple-cdd/snowfox-overlay.tar.gz >/dev/null) \
     || ib_die "cannot extract preseed/overlay from the ISO"
 
@@ -111,7 +128,8 @@ if {[info exists env(ISO_BUILDER_BOOT_TIMEOUT)]} {
 }
 set iso [lindex $argv 0]
 set log [lindex $argv 1]
-set extra [lrange $argv 2 end]
+set shot [lindex $argv 2]
+set extra [lrange $argv 3 end]
 log_file -noappend $log
 spawn qemu-system-x86_64 -m 2048 -no-reboot -nographic \
     -monitor tcp:127.0.0.1:4444,server,nowait \
@@ -128,19 +146,23 @@ expect {
 # Phase 2: the debian-installer boot menu (vesamenu) is part of the
 # syslinux advanced menu system, which does not support the serial
 # console at all (see syslinux wiki) — it renders on VGA only and
-# reads only the PS/2 keyboard. So Enter goes through the QEMU
-# monitor as real keyboard input until the kernel starts; kernel
-# output is on serial via console=ttyS0 (later Enter presses are
-# harmless kernel-console input).
+# reads only the PS/2 keyboard. The image auto-boots via BOOT_TIMEOUT,
+# so no input is normally needed; as a fallback, Enter still goes
+# through the QEMU monitor as real keyboard input until the kernel
+# starts (later Enter presses are harmless kernel-console input).
 set deadline [expr {[clock seconds] + $overall}]
 set timeout 5
 while {[clock seconds] < $deadline} {
     if {[catch {set mon [socket 127.0.0.1 4444]} err]} {
         send_log "\n[monitor] connect failed: $err\n"
     } else {
+        fconfigure $mon -blocking 0
+        after 300
+        send_log "\n[monitor] greeting: [string map {\n { } \r { }} [read $mon]]\n"
         puts $mon "sendkey kp_enter"
         flush $mon
-        after 200
+        after 300
+        send_log "\n[monitor] reply: [string map {\n { } \r { }} [read $mon]]\n"
         close $mon
     }
     expect {
@@ -150,25 +172,37 @@ while {[clock seconds] < $deadline} {
     }
 }
 puts "BOOT_TIMEOUT_KERNEL"
+if {![catch {set mon [socket 127.0.0.1 4444]} err]} {
+    fconfigure $mon -blocking 0
+    after 300
+    read $mon
+    puts $mon "screendump $shot"
+    flush $mon
+    after 500
+    read $mon
+    close $mon
+}
 exit 1
 EXPECT
 
-if expect "$EXPECT_SCRIPT" "$ISO" "$TMP/boot-seabios.log" "${KVM_ARGS[@]}" >/dev/null 2>&1; then
+if expect "$EXPECT_SCRIPT" "$ISO" "$TMP/boot-seabios.log" "$TMP/boot-seabios.ppm" "${KVM_ARGS[@]}" >/dev/null 2>&1; then
     ib_ok "SeaBIOS boot test passed"
 else
     echo "--- SeaBIOS boot test output (last 80 lines) ---" >&2
     tail -n 80 "$TMP/boot-seabios.log" >&2 || true
-    ib_die "SeaBIOS boot test failed — full log: $TMP/boot-seabios.log"
+    cp -f "$TMP/boot-seabios.log" "$TMP/boot-seabios.ppm" "$IB_OUTPUT_DIR/" 2>/dev/null || true
+    ib_die "SeaBIOS boot test failed — full log and VGA screendump copied to $IB_OUTPUT_DIR"
 fi
 
 if [[ -z "$OVMF" ]]; then
     ib_warn "OVMF firmware not installed — skipping the UEFI boot test (package: ovmf)"
-elif expect "$EXPECT_SCRIPT" "$ISO" "$TMP/boot-ovmf.log" "${KVM_ARGS[@]}" -bios "$OVMF" >/dev/null 2>&1; then
+elif expect "$EXPECT_SCRIPT" "$ISO" "$TMP/boot-ovmf.log" "$TMP/boot-ovmf.ppm" "${KVM_ARGS[@]}" -bios "$OVMF" >/dev/null 2>&1; then
     ib_ok "OVMF (UEFI) boot test passed"
 else
     echo "--- OVMF boot test output (last 80 lines) ---" >&2
     tail -n 80 "$TMP/boot-ovmf.log" >&2 || true
-    ib_die "OVMF (UEFI) boot test failed — full log: $TMP/boot-ovmf.log"
+    cp -f "$TMP/boot-ovmf.log" "$TMP/boot-ovmf.ppm" "$IB_OUTPUT_DIR/" 2>/dev/null || true
+    ib_die "OVMF (UEFI) boot test failed — full log and VGA screendump copied to $IB_OUTPUT_DIR"
 fi
 
 ib_ok "verification complete: $ISO"
