@@ -102,11 +102,12 @@ KVM_ARGS=()
 [[ -w /dev/kvm ]] && KVM_ARGS=(-enable-kvm -cpu host)
 
 cat > "$EXPECT_SCRIPT" <<'EXPECT'
-# Emulated runs (no KVM) boot far slower than the default suggests:
+# Overall budget (emulated runs without KVM boot far slower than a
+# real machine, hence the CI override):
 if {[info exists env(ISO_BUILDER_BOOT_TIMEOUT)]} {
-    set timeout $env(ISO_BUILDER_BOOT_TIMEOUT)
+    set overall $env(ISO_BUILDER_BOOT_TIMEOUT)
 } else {
-    set timeout 420
+    set overall 420
 }
 set iso [lindex $argv 0]
 set log [lindex $argv 1]
@@ -114,15 +115,32 @@ set extra [lrange $argv 2 end]
 log_file -noappend $log
 spawn qemu-system-x86_64 -m 2048 -no-reboot -nographic \
     -cdrom $iso -boot d {*}$extra
-# Answer the isolinux/GRUB prompt if one appears, then wait for
-# kernel/debian-installer output on the serial console.
+
+# Phase 1: the bootloader must reach its prompt/menu.
+set timeout $overall
 expect {
-    -re "boot:|GNU/GRUB|GRUB " { send "\r"; exp_continue }
-    -re "Loading /linux|Loading initial ramdisk|Linux version" { puts "BOOT_OK"; exit 0 }
-    -re "SeaBIOS" { exp_continue }
-    timeout { puts "BOOT_TIMEOUT"; exit 1 }
+    -re "ISOLINUX|boot:|GNU/GRUB|GRUB " { }
+    timeout { puts "BOOT_TIMEOUT_BOOTLOADER"; exit 1 }
     eof { puts "BOOT_EOF"; exit 1 }
 }
+
+# Phase 2: the debian-installer boot menu (vesamenu, timeout 0)
+# waits indefinitely for input. Press Enter to boot the default
+# entry; keep sending it while the slow emulated machine catches up
+# (later presses go harmlessly to the kernel console). Success = the
+# kernel starting, visible on serial via console=ttyS0.
+set tries 0
+set timeout 60
+while {$tries < 15} {
+    send "\r"
+    expect {
+        -re "Loading /|Loading Linux|Linux version" { puts "BOOT_OK"; exit 0 }
+        timeout { incr tries }
+        eof { puts "BOOT_EOF"; exit 1 }
+    }
+}
+puts "BOOT_TIMEOUT_KERNEL"
+exit 1
 EXPECT
 
 if expect "$EXPECT_SCRIPT" "$ISO" "$TMP/boot-seabios.log" "${KVM_ARGS[@]}" >/dev/null 2>&1; then
