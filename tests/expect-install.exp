@@ -1,39 +1,172 @@
 #!/usr/bin/expect -f
 # ============================================================
-#  SnowFoxOS v4 — Expect harness for the interactive installer
+#  SnowFoxOS v4 — Expect harness for the installer ISO
 #  Copyright (c) 2026 Alexander Valentin Ludwig (Xr7-Code)
 # ============================================================
-#  Usage:
-#    expect tests/expect-install.exp <serial-device>
-#    expect tests/expect-install.exp /dev/pts/3
+#  Usage (called by tests/qemu-install-test.sh, not directly):
+#    expect tests/expect-install.exp --smoke <serial-log> -- <qemu...>
+#    expect tests/expect-install.exp --install <serial-log> -- <qemu...>
 #
-#  Drives the interactive install.sh over a serial console.
-#  Answers every prompt with its default (mostly "n" for optional
-#  apps). Intended for CI-style smoke tests.
+#  --smoke:   boot the ISO and wait for the installer kernel on
+#             the serial console (SERIAL_CONSOLE=true required).
+#  --install: drive debian-installer over the serial console and
+#             answer the questions that are intentionally NOT
+#             preseeded: language de, keyboard de, user snowfox,
+#             password test1234, guided partitioning.
+#             Time zone follows d-i's country default (Europe/Berlin);
+#             adjust the country step below if Europe/Vienna is
+#             required for a test run.
+#
+#  The newt dialog navigation depends on the exact d-i bookworm
+#  dialog texts; if d-i changes, tune the expect patterns here.
 # ============================================================
 
-set timeout 600
-set serial [lindex $argv 0]
+set timeout 900
+set mode ""
+set serial_log ""
+set qemu_idx 0
 
-if { $serial eq "" } {
-    puts "usage: expect tests/expect-install.exp <serial-device>"
+for { set i 0 } { $i < [llength $argv] } { incr i } {
+    set a [lindex $argv $i]
+    switch -- $a {
+        --smoke   { set mode smoke }
+        --install { set mode install }
+        --        { set qemu_idx [expr {$i + 1}] }
+        default   {
+            if { $serial_log eq "" && $a ne "--" } { set serial_log $a }
+        }
+    }
+}
+
+if { $mode eq "" || $qemu_idx == 0 } {
+    puts "usage: expect expect-install.exp --smoke|--install <log> -- <qemu args...>"
     exit 1
 }
 
-spawn -open [open $serial w+]
+log_file -noappend $serial_log
+spawn {*}[lrange $argv $qemu_idx end]
 
-# Wait for the first prompt
+# --- boot phase (shared) -----------------------------------------
+# Press through the isolinux/GRUB prompt, wait for kernel output.
+proc wait_for_installer_kernel {} {
+    set timeout 420
+    expect {
+        -re "boot:|GNU/GRUB|GRUB " { send "\r"; exp_continue }
+        -re "SeaBIOS" { exp_continue }
+        -re "Loading /linux|Loading initial ramdisk|Linux version" { return }
+        timeout { puts "BOOT_TIMEOUT"; exit 1 }
+        eof     { puts "BOOT_EOF"; exit 1 }
+    }
+}
+
+if { $mode eq "smoke" } {
+    wait_for_installer_kernel
+    puts "BOOT_OK"
+    # quit QEMU via its stdio monitor shortcut (Ctrl-A x)
+    send "\001x"
+    expect eof
+    exit 0
+}
+
+# --- install mode -------------------------------------------------
+wait_for_installer_kernel
+
+set timeout 1800
+
+# 1. Language: jump to "German" (listbox char search), confirm
 expect {
-    "Install VLC Media Player?" { send "n\r"; exp_continue }
-    "Install GIMP"              { send "n\r"; exp_continue }
-    "Install VSCodium"          { send "n\r"; exp_continue }
-    "Install OnlyOffice"        { send "n\r"; exp_continue }
-    "Choice \[1-3\]"            { send "1\r"; exp_continue }
-    "Install bluetui"           { send "n\r"; exp_continue }
-    "Username:"                 { send "testuser\r"; exp_continue }
-    "snowfox-setup"             { send "y\r"; exp_continue }
-    "installed successfully"    { puts "OK: installer finished"; exit 0 }
-    "FAILED"                    { puts "ERROR: installer failed"; exit 1 }
-    timeout                     { puts "ERROR: timeout"; exit 1 }
-    eof                         { puts "ERROR: unexpected EOF"; exit 1 }
+    -re "Select a language|Sprache w" { send "g\r" }
+    timeout { puts "DIALOG_TIMEOUT: language"; exit 1 }
+}
+
+# 2. Country/location: accept the suggested default (Germany)
+expect {
+    -re "country|Land" { send "\r" }
+    timeout { puts "DIALOG_TIMEOUT: country"; exit 1 }
+}
+
+# 3. Keyboard: German layout is the default — confirm twice
+#    (model + layout)
+expect {
+    -re "keyboard|Tastatur" { send "\r"; exp_continue }
+    -re "Configure the keyboard|Tastatur konfigurieren" { send "\r" }
+    timeout { puts "DIALOG_TIMEOUT: keyboard"; exit 1 }
+}
+
+# 4. Network: DHCP runs automatically; hostname/domain are preseeded.
+
+# 5. User account: never preseeded (public ISO)
+expect {
+    -re "full name|Vollst.ndigen Namen| echten Namen" { send "snowfox\r" }
+    timeout { puts "DIALOG_TIMEOUT: user full name"; exit 1 }
+}
+expect {
+    -re "username|Benutzername" { send "snowfox\r" }
+    timeout { puts "DIALOG_TIMEOUT: username"; exit 1 }
+}
+expect {
+    -re "password|Passwort" { send "test1234\r" }
+    timeout { puts "DIALOG_TIMEOUT: password"; exit 1 }
+}
+expect {
+    -re "password|Passwort" { send "test1234\r" }
+    timeout { puts "DIALOG_TIMEOUT: password repeat"; exit 1 }
+}
+
+# 6. Clock: NTP enabled (preseeded), timezone follows the country.
+expect {
+    -re "time zone|Zeitzone" { send "\r" }
+    timeout { puts "DIALOG_TIMEOUT: timezone"; exit 1 }
+}
+
+# 7. Partitioning: guided, entire disk, single partition
+expect {
+    -re "Partition disks|Festplatten partitionieren|Partitionierungs" {
+        send "\r"
+    }
+    timeout { puts "DIALOG_TIMEOUT: partitioning"; exit 1 }
+}
+expect {
+    -re "entire disk|gesamte|Guided" { send "\r" }
+    timeout { puts "DIALOG_TIMEOUT: guided method"; exit 1 }
+}
+# select the (only) disk
+expect {
+    -re "SCSI|VirtIO|IDE|virtual disk|virtio|/dev/" { send "\r" }
+    timeout { puts "DIALOG_TIMEOUT: disk select"; exit 1 }
+}
+# all files in one partition
+expect {
+    -re "All files|Alle Dateien" { send "\r" }
+    timeout { puts "DIALOG_TIMEOUT: partition scheme"; exit 1 }
+}
+# finish partitioning
+expect {
+    -re "Finish partitioning|Partitionierung beenden" { send "\r" }
+    timeout { puts "DIALOG_TIMEOUT: finish partitioning"; exit 1 }
+}
+# write changes: the default button is "No" — move left to "Yes"
+expect {
+    -re "write the changes|nderungen schreiben|write changes" {
+        send "\033\[D\r"
+    }
+    timeout { puts "DIALOG_TIMEOUT: write changes"; exit 1 }
+}
+
+# 8. Package mirrors / tasksel stay silent via preseed; the late
+#    command runs install.sh --phase iso-base / iso-gpu / firstboot.
+
+# 9. Wait for the finish dialog, confirm the reboot, expect exit
+#    (qemu runs with -no-reboot, so it terminates after the reboot).
+set timeout 3600
+expect {
+    -re "Installation complete|Installation abgeschlossen|Finish the installation|Installation abschlie.en" {
+        send "\r"
+        exp_continue
+    }
+    eof {
+        puts "INSTALL_OK"
+        exit 0
+    }
+    timeout { puts "INSTALL_TIMEOUT"; exit 1 }
 }
