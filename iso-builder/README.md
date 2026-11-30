@@ -102,8 +102,12 @@ Environment overrides:
   disk is small.
 - **Boot smoke test (small by design):** `expect` boots the ISO in QEMU
   under SeaBIOS and OVMF (TCG — no KVM on hosted runners) and requires
-  the bootloader banner on the serial console
-  (`ISO_BUILDER_BOOT_TIMEOUT`, CI: 180 s, bound: default 120 s). It does
+  boot progress on the serial console
+  (`ISO_BUILDER_BOOT_TIMEOUT`, CI: 180 s, bound: default 120 s): the
+  BIOS path prints the ISOLINUX banner on serial, while the UEFI
+  path's GRUB renders on VGA only (gfxterm is serial-silent) and the
+  kernel boots quiet — there the first serial output is the d-i TUI
+  itself, which counts as a pass. It does
   not drive the installer: the d-i menu system cannot be driven over
   serial at all, and full installs (partman, locales, late.sh) are
   validated on real hardware instead. Static gates before that check
