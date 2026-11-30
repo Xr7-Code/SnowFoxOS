@@ -1,0 +1,7 @@
+# Build outputs
+output/
+cache/
+mirror/
+
+# Assembled at build time by 10-prepare-overlay.sh
+overlay/

@@ -1,0 +1,126 @@
+# SnowFoxOS ISO Builder
+
+Builds a **bootable Debian 12 (Bookworm) installer ISO** for SnowFoxOS
+via `simple-cdd`. The ISO embeds a pristine repo snapshot
+(`git archive HEAD`) and runs the same `install.sh` as the git-clone
+path — in the non-interactive **phase mode** (`--phase`, `--defaults`).
+The git-clone install path behaves 100% unchanged.
+
+## Hard rules
+
+1. Bash everywhere: `#!/usr/bin/env bash`, `set -euo pipefail`,
+   meaningful errors, `shellcheck`-clean.
+2. The ISO install must never prompt: phase mode implies `--defaults`.
+3. The installed system must always boot, even fully offline: stock
+   Debian kernel fallback; the first-boot service retries the GPU
+   step later (exit code 75 = "network unavailable").
+4. Never preseed passwords (public ISO).
+5. Debian 12 only; amd64 only.
+
+## Layout
+
+```text
+iso-builder/
+├── build.sh                    # entry: runs scripts/00→40, tees to output/build-<ts>.log
+├── .gitignore                  # output/, overlay/, cache/, mirror/
+├── config/
+│   ├── build.conf              # DIST, ARCH, mirrors, LOCALE/KEYBOARD, DISKTYPE,
+│   │                           # MAX_ISO_GB, FIRSTBOOT_INSTALL_BROWSER, GPG_KEY
+│   ├── snowfox.preseed → ../installer/preseed/snowfox.preseed
+│   ├── packages.base.list      # GENERATED from lib/ (never hand-maintained)
+│   ├── packages.firmware.list  # WLAN + GPU firmware needed during install
+│   └── branding/               # installer GRUB menu theme + d-i splash
+├── scripts/
+│   ├── lib.sh                  # shared paths, config load, helpers
+│   ├── 00-check-env.sh         # Debian 12 host, tools, ≥25 GB free, network
+│   ├── 10-prepare-overlay.sh   # git archive HEAD → repo/, build-stamp, tar.gz
+│   ├── gen-package-list.sh     # lib/ package arrays → packages.base.list
+│   ├── 20-build-iso.sh         # build-simple-cdd invocation
+│   ├── 30-verify-iso.sh        # preseed/pool/size checks, SeaBIOS + OVMF boot
+│   └── 40-sign.sh              # SHA256SUMS (+ GPG detach if GPG_KEY set)
+└── output/                     # gitignored (build dir, mirror, ISO, logs)
+```
+
+The **runtime payload lives in `installer/`** (see `installer/README.md`):
+`installer/preseed/snowfox.preseed` and `installer/overlay/` are the
+single sources of truth; this folder only *assembles* them into the
+image. Nothing is duplicated.
+
+## Build host requirements
+
+Debian 12 (Bookworm), ~25 GB free disk (the first build downloads a
+partial mirror), network access, and:
+
+```bash
+sudo apt install simple-cdd xorriso rsync genisoimage reprepro \
+    shellcheck qemu-system-x86 qemu-utils ovmf expect p7zip-full \
+    curl git gnupg
+```
+
+`build-simple-cdd` refuses to run as root — run `./build.sh` as a
+regular user.
+
+## Usage
+
+```bash
+./iso-builder/build.sh                  # full: env check → overlay → ISO → verify → sign
+./iso-builder/build.sh --from 20-build-iso.sh   # resume
+./iso-builder/build.sh --no-verify      # build only
+```
+
+## How the image is wired
+
+- **Profile:** `profiles/snowfox.preseed` ← `installer/preseed/snowfox.preseed`;
+  `profiles/snowfox.packages` ← `config/packages.base.list` +
+  `config/packages.firmware.list`; `profiles/snowfox.extra` ← the
+  overlay tarball. simple-cdd places `.extra` files under `/simple-cdd/`
+  on the image, i.e. `/cdrom/simple-cdd/` in the installer environment.
+- **Handover:** the preseed `late_command` extracts
+  `/cdrom/simple-cdd/snowfox-overlay.tar.gz` to `/target/snowfox-install`
+  and runs `in-target bash /snowfox-install/late.sh`, which orchestrates
+  `10-apt-policy → 20-base → 30-gpu → 40-firstboot` (see
+  `installer/phases.md`).
+- **Pool:** simple-cdd sets `NORECOMMENDS=1` — the pool contains the
+  explicit package closure only. That is why every required
+  recommends-only package must appear explicitly in `lib/` arrays
+  (audit: `docs/PACKAGES.md`).
+- **Size:** target ≤ 4 GiB (FAT32-stick compatibility), enforced by
+  `30-verify-iso.sh` via `MAX_ISO_GB`.
+
+### Adaptations from the v3 work order (simple-cdd 0.6.9 realities)
+
+| Work order §6 says | Bookworm simple-cdd 0.6.9 actually supports | Done here |
+|---|---|---|
+| `--arch`, `--language`, `--country`, `--iso-volume` CLI flags | not offered as CLI options | set via the generated `--conf` file (`arch`, `locale`, `keyboard`); `language`/`country`/volume-id are not supported and stay at d-i defaults (localization stays interactive by design) |
+| `--extra-files overlay/` | not offered | overlay packed as `snowfox-overlay.tar.gz`, shipped via `profiles/snowfox.extra` → `/cdrom/simple-cdd/` |
+| `cp -a /cdrom/snowfox` in late_command | files land under `/cdrom/simple-cdd/` | late_command extracts the tarball from `/cdrom/simple-cdd/` |
+| ISO volume id settable | not supported | dropped |
+
+## Pool completeness (release blocker)
+
+Any package missing from the no-recommends closure breaks the offline
+install. `30-verify-iso.sh` spot-checks every package from both lists
+against the ISO pool, and `tests/qemu-install-test.sh` runs full
+offline (`-net none`) and online installs in QEMU. WLAN firmware must
+be in the pool or the installer cannot see Wi-Fi cards.
+
+## Secure Boot
+
+XanMod and NVIDIA DKMS modules are unsigned. `late.sh` reads the
+SecureBoot efivar and prints a loud warning when it is enabled.
+Keep Secure Boot off for the full GPU experience.
+
+## Package list rules
+
+`config/packages.base.list` is **generated**
+(`scripts/gen-package-list.sh`) from the `lib/` package arrays and
+`apt-get install` calls of the ISO-path modules. Exclusions are
+documented in the generator and in `docs/PACKAGES.md`:
+
+- XanMod kernel (external repo; offline ISO boots the stock Debian kernel)
+- `clang-19`/`lld-19` (not in bookworm; `kernel_drivers.sh` falls back)
+- NVIDIA CUDA-repo packages (network-only path)
+- `vlc`, `gimp`, `codium`, `onlyoffice-desktopeditors`, `yt-dlp`, `nodejs`,
+  `gum` (interactive/full-phase optional; installed later via `snowfox stash`)
+- no i386 packages in the pool (multiarch gets enabled in step 1; 32-bit
+  libs arrive later via network for Steam)
