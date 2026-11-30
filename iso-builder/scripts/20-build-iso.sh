@@ -62,6 +62,10 @@ CONF="$WORK/simple-cdd.conf"
     echo "DISKTYPE=\"$DISKTYPE\""
     if [[ "${SERIAL_CONSOLE:-false}" == "true" ]]; then
         echo 'use_serial_console="true"'
+        # Kernel log on both serial and VGA; tty0 last so /dev/console
+        # (and with it the interactive d-i UI, e.g. partman) stays on
+        # the normal display on real hardware.
+        echo 'serial_console_opts="ttyS0,115200 console=tty0"'
     fi
 } > "$CONF"
 

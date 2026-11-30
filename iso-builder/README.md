@@ -91,11 +91,15 @@ Environment overrides:
 - Artifacts (ISO + checksums, 14-day retention) are attached to every run.
   The partial Debian mirror is cached across runs
   (`simple-cdd-mirror-<os>-bookworm`), so only the first build is slow.
-- The runner is Ubuntu (not Debian 12), so the workflow sets
-  `ISO_BUILDER_ALLOW_HOST=1`; builds run on `/mnt` via
-  `ISO_BUILDER_OUTPUT_DIR` because the workspace disk is small.
-  No KVM on hosted runners — boot tests run under TCG emulation and take
-  a few minutes each.
+- The build runs in a `debian:12` container on an Ubuntu runner; the
+  build/verify/sign steps execute as an unprivileged `builder` user and
+  write to `/mnt` via `ISO_BUILDER_OUTPUT_DIR` because the workspace
+  disk is small.
+- No KVM on hosted runners — boot tests run under TCG emulation and
+  take a few minutes each. `expect` boots the default entry (the d-i
+  menu waits indefinitely for input) and requires kernel output on the
+  serial console; `ISO_BUILDER_BOOT_TIMEOUT` (CI: 900 s) bounds it.
+  On failure the last 80 serial-log lines are printed to stderr.
 
 ## How the image is wired
 
@@ -126,6 +130,7 @@ Environment overrides:
 | ISO volume id settable | not supported at build time | set post-build by `scripts/branding.sh` (re-master, see below) |
 | single `build-simple-cdd` call | partial mirror lacks DEP-11 metadata and some xorriso builds lack Jigdo support | two-stage build (`--mirror-only`, then dep11 files fetched from the upstream Release, then `--build-only`) with `NONFREE_COMPONENTS` exported and `MAXJIGDOS=0` |
 | n/a | xorriso modify mode (`-boot_image any keep`) does not re-patch the isolinux boot info table → ISO dies with `Image checksum error` | branding re-masters from a full tree extract, replaying the original master command recorded by debian-cd in `/.disk/mkisofs` (needs the `isolinux` package for `isohdpfx.bin`) |
+| n/a | simple-cdd's `use_serial_console` defaults to `console=ttyS0,115200` only — that would make `/dev/console` (and the interactive d-i UI) serial-only on real hardware | `serial_console_opts="ttyS0,115200 console=tty0"`: kernel log on both, d-i UI stays on VGA |
 
 ## Pool completeness (release blocker)
 
