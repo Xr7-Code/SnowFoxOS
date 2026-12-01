@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+successfully downloaded text file (SHA: e9ae9c5adf764f08109849b2e2091afcfe35c3cb)#!/usr/bin/env bash
 # ============================================================
 #  SnowFoxOS ISO builder (v2) — shared library
 #  Sourced by every script in this directory. Provides config
@@ -23,12 +23,14 @@ IB_OUTPUT_DIR="${ISO_BUILDER_OUTPUT_DIR:-$IB_ROOT/output}"
 IB_CONFIG="$IB_ROOT/config/build.conf"
 # shellcheck disable=SC2034  # consumed by gen-package-list.sh
 IB_CONFIG_DIR="$IB_ROOT/config"
+# shellcheck disable=SC2034  # consumed by the step scripts
 # Installer menu theme (BIOS splash / GRUB menu background)
 IB_THEME_DIR="$IB_CONFIG_DIR/branding/snowfox-theme"
 # (IB_OUTPUT_DIR is set above, env-overridable)
 # shellcheck disable=SC2034  # consumed by 20-build-iso.sh
 IB_OVERLAY_DIR="$IB_ROOT/overlay"
 # Generated simple-cdd workspace inputs (profiles + conf), v2 layout
+# shellcheck disable=SC2034  # consumed by 20-build-iso.sh
 IB_PROFILES_DIR="$IB_ROOT/profiles"
 # shellcheck disable=SC2034  # consumed by 20-build-iso.sh
 IB_WORK_DIR="$IB_OUTPUT_DIR/build"
