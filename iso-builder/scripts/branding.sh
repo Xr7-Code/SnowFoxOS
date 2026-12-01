@@ -51,6 +51,11 @@ xorriso -osirrox on -indev "$ISO" \
 THEME_PREFIX="# SnowFoxOS installer branding
 set theme=/boot/grub/themes/snowfox/theme.txt
 export theme"
+# GRUB processes `set theme` assignments in order — the original d-i
+# line (deeper in the file) would override our prefix and bring back
+# the stock Debian background. Remove every original theme assignment;
+# the prefix is the only theme source now.
+sed -i '/^[[:space:]]*\(set theme=\|export theme\)/d' "$WORK/grub.cfg"
 { echo "$THEME_PREFIX"; cat "$WORK/grub.cfg"; } > "$WORK/out/boot/grub/grub.cfg"
 
 mkdir -p "$WORK/out/boot/grub/themes"
@@ -110,9 +115,16 @@ rm -f "$ISOLINUX_DIR"/*gtk*.cfg
 if grep -rEq '^[[:space:]]*include[[:space:]].*gtk' "$ISOLINUX_DIR"; then
     ib_die "leftover include of a removed graphical cfg in $ISOLINUX_DIR"
 fi
+# `menu default` MUST land inside the `label install` block. Appending
+# it to the file end would attach it to the trailing `label menu`
+# re-entry (vesamenu.c32 + config isolinux.cfg): the BIOS menu would
+# then re-display itself forever on timeout instead of booting the
+# installer — exactly the "menu stays, nothing happens" failure.
 if [[ -f "$ISOLINUX_DIR/txt.cfg" ]] \
     && ! grep -Eq '^[[:space:]]*menu default' "$ISOLINUX_DIR/txt.cfg"; then
-    printf '\tmenu default\n' >> "$ISOLINUX_DIR/txt.cfg"
+    awk '{print} /^label install$/ && !done {print "\tmenu default"; done=1}' \
+        "$ISOLINUX_DIR/txt.cfg" > "$ISOLINUX_DIR/txt.cfg.new"
+    mv "$ISOLINUX_DIR/txt.cfg.new" "$ISOLINUX_DIR/txt.cfg"
 fi
 
 # --- 3b. BIOS boot menu splash -----------------------------------
@@ -129,6 +141,70 @@ for dir in "$ISOLINUX_DIR" "$TREE/CD1/isolinux"; do
 done
 if ! cmp -s "$SPLASH" "$ISOLINUX_DIR/splash.png"; then
     ib_die "isolinux splash replacement failed"
+fi
+
+# --- 3c. BIOS boot menu text + safe-mode entry --------------------
+# d-i's boot menus and F-key help screens say "Debian GNU/Linux"
+# everywhere (menu title, welcome text, support hints). Rebrand them
+# and add a safe-mode entry: official d-i troubleshooting (install
+# guide 5.4.2/5.4.4) says kernel hangs from broken firmware call for
+# boot parameters (acpi=off nomodeset) — real boards with ACPI BIOS
+# errors need that one keypress away.
+for f in "$ISOLINUX_DIR"/*.cfg "$ISOLINUX_DIR"/*.txt; do
+    [[ -f "$f" ]] || continue
+    sed -i -e 's|Debian GNU/Linux|SnowFoxOS|g' -e 's|Debian|SnowFoxOS|g' "$f"
+done
+
+REPO_URL="https://github.com/Xr7-Code/SnowFoxOS"
+{
+    printf '\x19\f'
+    printf '                 Welcome to SnowFoxOS!                        F1\n\n'
+    printf 'This is the SnowFoxOS installer.\n\n'
+    printf 'HELP INDEX\n\n'
+    printf '<F2>  Prerequisites for installing.\n'
+    printf '<F3>  Boot methods.\n'
+    printf '<F5>  Special boot parameters - overview.\n'
+    printf 'If the boot hangs after the menu, pick "Install (safe mode)"\n'
+    printf '(acpi=off nomodeset) or add parameters at the boot: prompt.\n'
+    printf 'More help: %s\n' "$REPO_URL"
+} > "$ISOLINUX_DIR/f1.txt"
+{
+    printf '\x19\f'
+    printf 'SnowFoxOS is free software under the GNU GPL and comes with\n'
+    printf 'ABSOLUTELY NO WARRANTY. Source:\n'
+    printf '%s\n' "$REPO_URL"
+} > "$ISOLINUX_DIR/f10.txt"
+sed -i "s|http://www.debian.org/doc/|$REPO_URL|g" "$ISOLINUX_DIR"/*.txt 2>/dev/null || true
+
+grep -rn 'Debian' "$ISOLINUX_DIR"/*.cfg "$ISOLINUX_DIR"/*.txt >/dev/null 2>&1 \
+    && ib_die "BIOS boot menu still contains Debian branding"
+
+TXT_CFG="$ISOLINUX_DIR/txt.cfg"
+if [[ -f "$TXT_CFG" ]] && ! grep -q '^label installsafe' "$TXT_CFG"; then
+    KERN="$(awk '/^label install$/{f=1} f&&/^[[:space:]]*kernel /{print $2; exit}' "$TXT_CFG")"
+    INITRD="$(awk '/^label install$/{f=1} f&&/append /{for(i=1;i<=NF;i++) if($i ~ /^initrd=/) print $i; exit}' "$TXT_CFG")"
+    [[ -n "$KERN" && -n "$INITRD" ]] \
+        || ib_die "cannot derive kernel/initrd for the safe-mode entry from txt.cfg"
+    {
+        echo ''
+        echo 'label installsafe'
+        printf '\tmenu label ^Install (safe mode, ACPI off)\n'
+        printf '\tkernel %s\n' "$KERN"
+        printf '\tappend vga=normal %s acpi=off nomodeset --- quiet\n' "$INITRD"
+    } >> "$TXT_CFG"
+fi
+
+if ! grep -q 'safe mode' "$GRUB_CFG"; then
+    BLOCK="$(awk '/^menuentry/{f=1} f{print} f&&/^[[:space:]]*}/{exit}' "$GRUB_CFG")"
+    [[ -n "$BLOCK" ]] || ib_die "no grub menuentry found for the safe-mode clone"
+    SAFE="$(printf '%s\n' "$BLOCK" \
+        | sed -e "1s|menuentry.*|menuentry 'Install (safe mode, ACPI off)' {|" \
+              -e 's| vga=[0-9a-z]*| vga=normal|g' \
+              -e 's|---|acpi=off nomodeset ---|')"
+    awk -v safe="$SAFE" \
+        '/^menuentry/{f=1} {print} f&&/^[[:space:]]*}/&&!done{print safe; done=1}' \
+        "$GRUB_CFG" > "$GRUB_CFG.new"
+    mv "$GRUB_CFG.new" "$GRUB_CFG"
 fi
 
 GRUB_CFG="$WORK/out/boot/grub/grub.cfg"

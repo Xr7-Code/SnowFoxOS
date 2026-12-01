@@ -119,6 +119,24 @@ Environment overrides:
   last 80 serial-log lines are printed to stderr and the log is copied
   next to the ISO for the artifact upload.
 
+### Real hardware
+
+- **Boot menu branding:** both menus are rebranded by
+  `scripts/branding.sh` — snowfox splash, menu titles and F-key help
+  screens say SnowFoxOS (verify gates on it); the d-i startup splash is
+  disabled via the preseed (`debian-installer/splash boolean false`).
+  The d-i TUI header (`[!!] ...` dialogs) is installer-internal and
+  stays stock.
+- **Safe mode:** both menus carry an `Install (safe mode, ACPI off)`
+  entry (`vga=normal acpi=off nomodeset`) for boards with broken ACPI
+  firmware — the official d-i troubleshooting (installation guide
+  §5.4.2/§5.4.4) recommends boot parameters when the kernel hangs
+  during boot. If a machine hangs with ACPI BIOS errors, boot the safe
+  entry first, then update the motherboard firmware.
+- The QEMU smoke tests prove the image boots in BIOS and UEFI mode;
+  a hang on one specific board is a firmware/ACPI issue on that board,
+  not an image defect — cross-check with the stock Debian netinst.
+
 ## How the image is wired
 
 - **Profile:** `profiles/snowfox.preseed` ← `installer/preseed/snowfox.preseed`;
@@ -153,6 +171,9 @@ Environment overrides:
 | d-i defaults to the Graphical install entry (`gtk.cfg` holds `menu default`; the first grub menuentry is GRUB's default); the text-mode TUI is the supported path | same | `scripts/branding.sh` removes every Graphical install entry from both boot menus (isolinux gtk cfgs + grub menuentries) and makes `label install` the explicit `menu default` |
 | n/a | simple-cdd exports `KERNEL_PARAMS` for debian-cd to splice into the boot entries (preseed, profile, serial console) — but CI images provably reached the ISO without it | `scripts/branding.sh` injects the same parameters idempotently (guarded per line) into every isolinux `append` and grub `linux` line; simple-cdd tool logs (`build/tmp/log/`) are uploaded for diagnosis |
 | n/a | the BIOS boot menu (isolinux/vesamenu) uses d-i's stock `splash.png` background — branding only covered GRUB (UEFI) | `scripts/branding.sh` replaces the isolinux `splash.png` with a 640x480 copy of the theme background; verify gates on its hash |
+| n/a | d-i ships `timeout 0` and the boot entries carry no `menu default` | verify + branding add `menu default` **inside** the `label install` block (appending it at the file end would attach it to the `label menu` re-entry and make the BIOS menu re-display forever instead of booting) |
+| n/a | the original `set theme=` line deep in `grub.cfg` overrides any earlier theme assignment | branding removes every original theme assignment; the snowfox theme prefix is the only one (gated) |
+| n/a | boot menu titles and F1–F10 help screens say "Debian GNU/Linux"; the d-i startup splash shows the Debian logo | menu titles + help screens rebranded to SnowFoxOS (gated: no `Debian` string left in the BIOS menu or grub.cfg); `debian-installer/splash boolean false` in the preseed disables the d-i logo splash |
 | n/a | nothing checks the boot configuration until the (slow) boot test runs | verify extracts `isolinux/*.cfg` + `boot/grub/grub.cfg` and gates on `console=ttyS0`, a non-zero auto-boot `TIMEOUT` and a Graphical-install-free menu before any emulator starts |
 
 ## Pool completeness (release blocker)

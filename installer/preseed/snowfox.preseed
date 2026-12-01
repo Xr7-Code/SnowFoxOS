@@ -40,7 +40,7 @@ popularity-contest popularity-contest/participate boolean false
 #### Bootloader — silent
 d-i grub-installer/only_debian boolean true
 d-i grub-installer/bootdev string default
-d-i debian-installer/splash boolean true
+d-i debian-installer/splash boolean false
 
 #### Finish + handover to SnowFoxOS
 d-i cdrom-detect/eject boolean true
