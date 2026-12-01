@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================
-#  SnowFoxOS ISO builder — package list generator
+#  SnowFoxOS ISO builder (v2) — package list generator
 #  Derives config/packages.base.list from the lib/ package
 #  arrays and apt-get install calls. lib/ is the single source
 #  of truth; this list is never hand-maintained.
@@ -37,6 +37,13 @@ done
 # Documented in iso-builder/README.md and docs/PACKAGES.md:
 #   linux-xanmod-lts-x64v3  XanMod repo only; ISO offline path uses
 #                           the stock Debian kernel (exit-75 rule)
+#   clang lld llvm          ISO-path XanMod/DKMS build toolchain:
+#                           the offline ISO boots the stock Debian
+#                           kernel, so no kernel is ever compiled on
+#                           the installed system during the offline
+#                           install (iso-gpu defers to firstboot,
+#                           which has network). Saves ~500 MB in the
+#                           pool — decisive for the 1.3 GB budget.
 #   clang-19 lld-19         not in bookworm; kernel_drivers.sh falls
 #                           back to clang/lld
 #   cuda-drivers-580, nvidia-vulkan-icd, libnvidia-encode1
@@ -48,7 +55,7 @@ done
 #                           them on the ISO path)
 #   bookworm-backports      suite name from a `-t` argument, not a
 #                           package
-EXCLUDE_RE='^(linux-xanmod-lts-x64v3|clang-19|lld-19|cuda-drivers-580|nvidia-vulkan-icd|libnvidia-encode1|vlc|gimp|codium|onlyoffice-desktopeditors|yt-dlp|nodejs|gum|bookworm-backports)$'
+EXCLUDE_RE='^(linux-xanmod-lts-x64v3|clang|lld|llvm|clang-19|lld-19|cuda-drivers-580|nvidia-vulkan-icd|libnvidia-encode1|vlc|gimp|codium|onlyoffice-desktopeditors|yt-dlp|nodejs|gum|bookworm-backports)$'
 
 # Package names never contain quotes or shell punctuation. Any line
 # carrying a double quote therefore belongs to log/warn text, not to
@@ -116,7 +123,7 @@ BODY="$(printf '%s\n' "$HEADER" "$FILTERED" | grep -v '^$')"
 
 if $CHECK_ONLY; then
     if [[ ! -f "$OUTPUT" ]] || [[ "$BODY" != "$(grep -v '^$' "$OUTPUT")" ]]; then
-        ib_err "packages.base.list is stale — run: iso-builder/scripts/gen-package-list.sh"
+        ib_err "packages.base.list is stale — run: bash iso-builder/scripts/gen-package-list.sh"
         exit 1
     fi
     ib_ok "packages.base.list is up to date"

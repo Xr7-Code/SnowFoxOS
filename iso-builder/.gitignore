@@ -5,3 +5,7 @@ mirror/
 
 # Assembled at build time by 10-prepare-overlay.sh
 overlay/
+
+# Generated simple-cdd workspace inputs (profiles + conf), written
+# by 20-build-iso.sh from installer/ + config/
+profiles/

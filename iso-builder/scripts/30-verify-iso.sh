@@ -1,14 +1,24 @@
 #!/usr/bin/env bash
 # ============================================================
-#  SnowFoxOS ISO builder — ISO verification (step 30)
-#  1. size ≤ MAX_ISO_GB (FAT32-stick compatibility)
-#  2. preseed on the image matches installer/preseed/snowfox.preseed
-#  3. overlay tarball reachable at /simple-cdd/ (late_command source)
-#  4. pool spot-check: every profile package has a .deb in the pool
-#     (no-recommends closure — a miss here is a release blocker)
-#  5. boot smoke test: SeaBIOS *and* OVMF reach the bootloader banner
-#     (deep install testing — partman, locales, full installs — happens
-#     on real hardware; see iso-builder/README.md)
+#  SnowFoxOS ISO builder (v2) — ISO verification (step 30)
+#  Gates, in order:
+#   1. size <= MAX_ISO_GB (v2 budget: 1.3 GiB, FAT32-stick compatible)
+#   2. boot-structure gate: isohybrid MBR (boot code + 0x55AA +
+#      partition entries incl. the EFI system partition), GPT,
+#      El Torito catalog with BIOS (isolinux.bin) AND EFI
+#      (boot/grub/efi.img) entries, isolinux boot-info-table
+#      consistency (the classic "Image checksum error" USB
+#      breakage is caught here), efi.img contents
+#   3. content: preseed + overlay tarball under /simple-cdd/,
+#      boot menu configuration (auto-boot, serial console,
+#      text-mode only, safe mode, branding, kernel params)
+#   4. pool spot-check: every profile package has a .deb in the
+#      pool (no-recommends closure — a miss is a release blocker)
+#   5. USB boot tests: the ISO is dd-written onto a raw disk image
+#      (exactly what a user's stick looks like) which is attached
+#      to QEMU as a DISK — not as a -cdrom — and must boot to the
+#      installer under SeaBIOS AND OVMF within the timeout.
+#      A CD-ROM (El Torito) boot alone is NOT sufficient evidence.
 # ============================================================
 
 set -euo pipefail
@@ -17,7 +27,7 @@ IB_SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 source "$IB_SCRIPTS/lib.sh"
 
-ib_require_cmds 7z qemu-system-x86_64 expect
+ib_require_cmds 7z xorriso qemu-system-x86_64 expect dd awk od
 
 ISO="${1:-}"
 if [[ -z "$ISO" ]]; then
@@ -32,14 +42,87 @@ TMP="$(mktemp -d /tmp/snowfox-verify.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
 # --- 1. size ---------------------------------------------------
-MAX_BYTES=$((MAX_ISO_GB * 1024 * 1024 * 1024))
+MAX_BYTES="$(ib_max_iso_bytes)"
 SIZE="$(stat -c %s "$ISO")"
 if ((SIZE > MAX_BYTES)); then
-    ib_die "ISO is $((SIZE / 1024 / 1024)) MiB — larger than MAX_ISO_GB=${MAX_ISO_GB} GiB"
+    ib_die "ISO is $((SIZE / 1024 / 1024)) MiB — larger than the MAX_ISO_GB=${MAX_ISO_GB} GiB budget. Cut exotic firmware or non-essential packages; never cut the offline-install capability silently."
 fi
-ib_ok "size: $((SIZE / 1024 / 1024)) MiB ≤ ${MAX_ISO_GB} GiB"
+ib_ok "size: $((SIZE / 1024 / 1024)) MiB <= ${MAX_ISO_GB} GiB"
 
-# --- 2. + 3. content checks ------------------------------------
+# --- 2. boot-structure gate ------------------------------------
+# Everything a firmware needs to boot this image from a USB stick.
+dd if="$ISO" of="$TMP/mbr.bin" bs=512 count=1 status=none
+
+# 2a. MBR boot code must be present (isohdpfx from the isolinux package,
+#     written by debian-cd's -isohybrid-mbr option).
+if cmp -s -n 432 "$TMP/mbr.bin" /dev/zero; then
+    ib_die "MBR boot code is empty — the image has no isohybrid boot code and will not boot from USB in BIOS mode"
+fi
+ib_ok "MBR: boot code present"
+
+# 2b. 0x55AA signature.
+[[ "$(od -An -tx1 -j 510 -N 2 "$TMP/mbr.bin" | tr -d ' \n')" == "55aa" ]] \
+    || ib_die "MBR lacks the 0x55AA boot signature"
+ib_ok "MBR: 0x55AA signature present"
+
+# 2c. Partition entries: the isohybrid layout must carry at least the
+#     EFI system partition (type 0xEF) next to the ISO partition.
+PTYPES="$(od -An -tu1 -j 446 -N 64 "$TMP/mbr.bin" | tr -s ' ' '\n' | sed '/^$/d')"
+PART_TYPES=""
+for i in 0 1 2 3; do
+    base=$((i * 16))
+    type="$(printf '%s\n' "$PTYPES" | sed -n "$((base + 5))p")"
+    [[ -n "$type" && "$type" != "0" ]] && PART_TYPES+="$type "
+done
+grep -qw "239" <<< "$PART_TYPES" \
+    || ib_die "MBR partition table has no EFI system partition (type 0xEF) — UEFI USB boot would fail (found types: ${PART_TYPES:-none})"
+[[ "$(wc -w <<< "$PART_TYPES")" -ge 2 ]] \
+    || ib_die "MBR partition table has fewer than 2 entries — isohybrid layout incomplete (found types: $PART_TYPES)"
+ib_ok "MBR: isohybrid partition entries present ($PART_TYPES incl. EFI system partition)"
+
+# 2d. GPT (xorriso -isohybrid-gpt-basdat): protective GPT header at LBA 1.
+dd if="$ISO" of="$TMP/gpt.bin" bs=512 skip=1 count=1 status=none
+grep -aq 'EFI PART' "$TMP/gpt.bin" \
+    || ib_die "no GPT header at LBA 1 — UEFI firmware would not find the ESP on a dd-written stick"
+ib_ok "GPT: protective header present"
+
+# 2e. El Torito catalog: BIOS (isolinux.bin) and EFI (efi.img) entries.
+xorriso -indev "$ISO" -report_el_torito as_mkisofs > "$TMP/eltorito.txt" 2>/dev/null \
+    || ib_die "cannot read the El Torito catalog (xorriso -report_el_torito)"
+grep -F -- '-b isolinux/isolinux.bin' "$TMP/eltorito.txt" >/dev/null \
+    || ib_die "El Torito catalog has no BIOS boot entry (isolinux/isolinux.bin)"
+grep -F -- '-e boot/grub/efi.img' "$TMP/eltorito.txt" >/dev/null \
+    || ib_die "El Torito catalog has no EFI boot entry (boot/grub/efi.img)"
+grep -Fq -- '-no-emul-boot' "$TMP/eltorito.txt" \
+    || ib_die "El Torito boot entries lack -no-emul-boot"
+ib_ok "El Torito: BIOS + EFI boot entries present"
+
+# 2f. isolinux boot-info-table consistency: the table patched into
+#     isolinux.bin (bytes 8..19) must point at the PVD (LBA 16) and at
+#     a valid extent — a stale table kills USB boot with "Image
+#     checksum error, sorry..." even though CD boot may still work.
+(7z x -y -o"$TMP/bin" "$ISO" isolinux/isolinux.bin >/dev/null) \
+    || ib_die "cannot extract isolinux/isolinux.bin from the ISO"
+PVD_LBA="$(od -An -tu4 -j 8 -N 4 "$TMP/bin/isolinux/isolinux.bin" | tr -d ' ')"
+BOOT_LBA="$(od -An -tu4 -j 12 -N 4 "$TMP/bin/isolinux/isolinux.bin" | tr -d ' ')"
+TOTAL_LBAS=$((SIZE / 2048))
+[[ "$PVD_LBA" == "16" ]] \
+    || ib_die "isolinux.bin boot-info-table does not point at the PVD (LBA $PVD_LBA, expected 16) — stale table, USB boot would fail"
+if ((BOOT_LBA == 0 || BOOT_LBA >= TOTAL_LBAS)); then
+    ib_die "isolinux.bin boot-info-table has an out-of-range self LBA ($BOOT_LBA of $TOTAL_LBAS) — stale table, USB boot would fail"
+fi
+ib_ok "isolinux boot-info-table: consistent (self LBA $BOOT_LBA of $TOTAL_LBAS)"
+
+# 2g. efi.img contents: the embedded EFI image must contain the
+#     bootloader the ESP entry points at.
+(7z x -y -o"$TMP/efi" "$ISO" boot/grub/efi.img >/dev/null) \
+    || ib_die "cannot extract boot/grub/efi.img from the ISO"
+if ! 7z l -ba "$TMP/efi/boot/grub/efi.img" 2>/dev/null | grep -Eqi 'EFI/boot/(bootx64|grubx64)\.efi'; then
+    ib_die "efi.img does not contain EFI/boot/bootx64.efi or grubx64.efi — UEFI USB boot would fail"
+fi
+ib_ok "efi.img: EFI bootloader present"
+
+# --- 3. content checks -----------------------------------------
 (7z l -ba "$ISO" | awk '{print $NF}' | sort -u) > "$TMP/files.txt"
 
 for f in simple-cdd/snowfox-overlay.tar.gz simple-cdd/snowfox.preseed; do
@@ -48,17 +131,15 @@ for f in simple-cdd/snowfox-overlay.tar.gz simple-cdd/snowfox.preseed; do
 done
 ib_ok "overlay tarball and preseed present under /simple-cdd/"
 
-grep -Eq '^(boot/grub|boot/isolinux|isolinux)/' "$TMP/files.txt" \
+grep -Eq '^(boot/grub|isolinux)/' "$TMP/files.txt" \
     || ib_die "no GRUB/isolinux boot configuration found on the image"
 ib_ok "boot configuration present"
 
-(7z x -y -o"$TMP/extract" "$ISO" 'isolinux' boot/grub/grub.cfg >/dev/null) \
+(7z x -y -o"$TMP/extract" "$ISO" isolinux boot/grub/grub.cfg boot/grub/theme >/dev/null) \
     || ib_die "cannot extract the boot configuration from the ISO"
 
-# The boot menu must auto-boot the default entry: d-i ships `timeout 0`
-# (wait forever), and the syslinux advanced menu system cannot be driven
-# over serial at all — an ISO without a TIMEOUT needs a keypress from a
-# keyboard the boot test (and any headless machine) does not have.
+# Auto-boot: non-zero TIMEOUT in both menus (d-i ships `timeout 0`,
+# and the syslinux menu system cannot be driven over serial at all).
 grep -Eiq '^TIMEOUT [1-9][0-9]*$' "$TMP/extract/isolinux/isolinux.cfg" \
     || ib_die "isolinux.cfg has no auto-boot TIMEOUT — the boot menu would wait for a keypress forever"
 grep -Eq '^[[:space:]]*append .*console=ttyS0' "$TMP/extract/isolinux/"*.cfg \
@@ -69,9 +150,18 @@ grep -Eq 'console=ttyS0' "$TMP/extract/boot/grub/grub.cfg" \
     || ib_die "grub.cfg lacks console=ttyS0 — the UEFI boot would be silent on the serial console"
 ib_ok "boot configuration: serial console + auto-boot TIMEOUT present (BIOS and UEFI)"
 
-# The text-mode installer's TUI is the supported path — the boot menu
-# must not offer the Graphical install (d-i defaults to it: gtk.cfg
-# holds `menu default`, and the first grub menuentry is GRUB's default).
+# Preseed + profile parameters must be on every boot path.
+grep -Eq '^[[:space:]]*append .*preseed/file=' "$TMP/extract/isolinux/"*.cfg \
+    || ib_die "isolinux boot entries lack the preseed/file kernel parameter"
+grep -Eq '^[[:space:]]*append .*simple-cdd/profiles=snowfox' "$TMP/extract/isolinux/"*.cfg \
+    || ib_die "isolinux boot entries lack the simple-cdd/profiles=snowfox kernel parameter"
+grep -Eq '^[[:space:]]*linux[[:space:]].*preseed/file=' "$TMP/extract/boot/grub/grub.cfg" \
+    || ib_die "grub.cfg lacks the preseed/file kernel parameter"
+grep -Eq '^[[:space:]]*linux[[:space:]].*simple-cdd/profiles=snowfox' "$TMP/extract/boot/grub/grub.cfg" \
+    || ib_die "grub.cfg lacks the simple-cdd/profiles=snowfox kernel parameter"
+ib_ok "kernel parameters: preseed + snowfox profile present (BIOS and UEFI)"
+
+# Text-mode install only.
 if grep -rEq 'Graphical install' "$TMP/extract/isolinux" "$TMP/extract/boot/grub/grub.cfg"; then
     ib_die "boot menu still offers the Graphical install — text-mode install is the only supported path"
 fi
@@ -79,49 +169,34 @@ ib_ok "boot menu: text-mode install only (no Graphical install entry)"
 
 # The BIOS (isolinux/vesamenu) menu must carry the snowfox splash, not
 # d-i's stock Debian background.
-(7z x -y -o"$TMP/extract" "$ISO" 'isolinux/splash.png' 'boot/isolinux/splash.png' >/dev/null 2>&1) \
-    || true
-SPLASH_REF="$REPO_ROOT/iso-builder/config/branding/snowfox-theme/splash-640x480.png"
-SPLASH_ISO="$(find "$TMP/extract" -name splash.png -path '*isolinux*' -print -quit)"
-[[ -n "$SPLASH_ISO" ]] \
+SPLASH_REF="$IB_THEME_DIR/splash-640x480.png"
+[[ -f "$TMP/extract/isolinux/splash.png" ]] \
     || ib_die "no splash.png in the isolinux boot menu — BIOS boot would show the stock d-i background"
-cmp -s "$SPLASH_REF" "$SPLASH_ISO" \
+cmp -s "$SPLASH_REF" "$TMP/extract/isolinux/splash.png" \
     || ib_die "isolinux splash is not the snowfox theme background — BIOS boot menu is unbranded"
-ib_ok "BIOS boot menu: snowfox splash present"
+ib_ok "BIOS boot menu: snowfox splash present (also used by the GRUB theme)"
 
 # No Debian branding may remain in the BIOS boot menu (titles, F-key
-# help screens) or the GRUB menu. Kernel parameter names are lowercase
-# and unaffected.
-# -I skips binaries (syslinux modules, PNGs): vendor strings in their
-# byte streams never render in the boot menu. Every TEXT file in the
-# BIOS boot menu must be Debian-free.
+# help screens) or the GRUB menu.
 if grep -rnI 'Debian' "$TMP/extract/isolinux" >/dev/null 2>&1; then
     grep -rnI 'Debian' "$TMP/extract/isolinux" | head -n 20 >&2 || true
-    ib_die "BIOS boot menu still contains Debian branding — rebrand in branding.sh"
+    ib_die "BIOS boot menu still contains Debian branding — fix scripts/disc-end-hook.sh"
 fi
 if grep -Eq 'Debian' "$TMP/extract/boot/grub/grub.cfg"; then
-    ib_die "GRUB menu still contains Debian branding — rebrand in branding.sh"
+    ib_die "GRUB menu still contains Debian branding — fix scripts/disc-end-hook.sh"
 fi
 ib_ok "boot menus: no Debian branding in titles/help screens"
 
 # The auto-boot default must be the installer itself: `menu default`
 # has to sit inside the `label install` block of txt.cfg. Anywhere else
-# (e.g. attached to the trailing `label menu` re-entry) makes the BIOS
+# (e.g. attached to a trailing `label menu` re-entry) makes the BIOS
 # menu re-display forever on timeout — "menu stays, nothing happens".
 awk '/^label install$/{f=1} f&&/^[[:space:]]*menu default/{found=1} f&&/^label /&&!/^label install$/{f=0} END{exit !found}' \
     "$TMP/extract/isolinux/txt.cfg" \
     || ib_die "menu default is not inside the label install block — BIOS menu would loop instead of booting"
 ib_ok "BIOS menu auto-boots the installer (menu default inside label install)"
 
-# The GRUB theme must be ours only — a later `set theme=` line would
-# override the snowfox theme and bring back the stock Debian background.
-[[ "$(grep -c '^[[:space:]]*set theme=' "$TMP/extract/boot/grub/grub.cfg")" -eq 1 ]] \
-    || ib_die "grub.cfg theme assignment is not unique — the d-i theme would override the snowfox theme"
-grep -Eq '^[[:space:]]*set theme=/boot/grub/themes/snowfox/theme.txt' "$TMP/extract/boot/grub/grub.cfg" \
-    || ib_die "grub.cfg does not reference the snowfox theme"
-ib_ok "GRUB menu: snowfox theme is the only theme assignment"
-
-# The safe-mode boot entry (acpi=off nomodeset) for boards with broken
+# Safe-mode boot entry (acpi=off nomodeset) for boards with broken
 # ACPI firmware — d-i install guide 5.4.2/5.4.4 workarounds.
 grep -Eq '^label installsafe' "$TMP/extract/isolinux/txt.cfg" \
     || ib_die "no safe-mode boot entry (installsafe) in the isolinux menu"
@@ -130,6 +205,16 @@ grep -Eq 'acpi=off nomodeset' "$TMP/extract/isolinux/txt.cfg" \
 grep -Eq "safe mode" "$TMP/extract/boot/grub/grub.cfg" \
     || ib_die "no safe-mode menuentry in grub.cfg (UEFI path)"
 ib_ok "safe-mode boot entry present (isolinux + GRUB)"
+
+# Secure Boot: the note must be documented in both menus (unsigned
+# XanMod/DKMS later in the installed system).
+grep -Eq 'Secure Boot' "$TMP/extract/isolinux/f1.txt" \
+    || ib_die "F1 help lacks the Secure Boot warning"
+if grep -rEq 'Secure Boot must be OFF' "$TMP/extract/boot/grub/theme"; then
+    ib_ok "Secure Boot: warning present in F1 help and GRUB menu title"
+else
+    ib_die "GRUB menu title lacks the Secure Boot warning"
+fi
 
 # Localization must stay interactive (standard Debian questions:
 # language -> location -> keyboard). A preseeded locale/keymap boot
@@ -170,9 +255,9 @@ fi
 PKG_TOTAL="$(cat "$IB_CONFIG_DIR/packages.base.list" "$IB_CONFIG_DIR/packages.firmware.list" | grep -vc '^$\|^#')"
 ib_ok "pool spot-check: all $PKG_TOTAL packages present"
 
-# --- 5. boot smoke test ----------------------------------------
+# --- 5. USB boot tests (SeaBIOS + OVMF, from a dd-written stick) --
 if [[ "${ISO_BUILDER_SKIP_BOOT_TESTS:-0}" == "1" ]]; then
-    ib_warn "ISO_BUILDER_SKIP_BOOT_TESTS=1 — skipping boot smoke tests (size + pool checks still enforced)"
+    ib_warn "ISO_BUILDER_SKIP_BOOT_TESTS=1 — skipping USB boot tests (all other gates still enforced)"
     ib_ok "verification complete (without boot tests): $ISO"
     exit 0
 fi
@@ -190,31 +275,36 @@ for f in "${OVMF_CANDIDATES[@]}"; do
     [[ -f "$f" && -s "$f" ]] && { OVMF="$f"; break; }
 done
 
-EXPECT_SCRIPT="$TMP/boot-check.exp"
+# Raw stick image: the ISO dd-written onto a blank disk, exactly like a
+# real USB stick prepared with `dd if=snowfoxos.iso of=/dev/sdX`. The
+# slack at the end models the remaining stick capacity.
+USB_IMG="$TMP/usbstick.img"
+truncate -s $((SIZE + 16 * 1024 * 1024)) "$USB_IMG"
+dd if="$ISO" of="$USB_IMG" bs=4M conv=notrunc status=none
+ib_ok "USB stick image prepared ($(( (SIZE + 16 * 1024 * 1024) / 1024 / 1024 )) MiB, ISO dd-written)"
+
 KVM_ARGS=()
 [[ -w /dev/kvm ]] && KVM_ARGS=(-enable-kvm -cpu host)
 
+EXPECT_SCRIPT="$TMP/boot-check.exp"
 cat > "$EXPECT_SCRIPT" <<'EXPECT'
-# Smoke test only: the boot must reach the installer on the serial
-# console. The BIOS path prints the ISOLINUX banner on serial; the
-# UEFI path's GRUB renders on VGA only (gfxterm is serial-silent) and
-# the kernel boots quiet, so there the first serial output is the
-# d-i TUI itself — either is a pass. Localization is interactive
-# (standard Debian questions), so the first d-i dialog is
-# "[!!] Select a language" — the [!!] dialog marker matches every
-# d-i question dialog. Deep installer runs (partman, late.sh, full
-# installs) are exercised on real hardware.
+# USB boot test: the stick is attached as a DISK (no -cdrom). The BIOS
+# path prints the ISOLINUX banner on serial; the UEFI path's GRUB
+# renders on VGA only (gfxterm is serial-silent) and the kernel boots
+# quiet, so there the first serial output is the d-i TUI itself —
+# either is a pass. Localization is interactive (standard Debian
+# questions), so a d-i dialog marker matches. Deep installer runs
+# (partman, late.sh, full installs) are exercised on real hardware and
+# by the optional nightly QEMU install test.
 if {[info exists env(ISO_BUILDER_BOOT_TIMEOUT)]} {
     set overall $env(ISO_BUILDER_BOOT_TIMEOUT)
 } else {
     set overall 120
 }
-set iso [lindex $argv 0]
-set log [lindex $argv 1]
-set extra [lrange $argv 2 end]
-log_file -noappend $log
-spawn qemu-system-x86_64 -m 2048 -no-reboot -nographic \
-    -cdrom $iso -boot d {*}$extra
+set extra [lrange $argv 0 end]
+log_file -noappend /dev/stdout
+spawn qemu-system-x86_64 -m 2048 -no-reboot -nographic -boot c \
+    -drive file=[lindex $argv 0],format=raw,media=disk {*}[lrange $argv 1 end]
 
 set timeout $overall
 expect {
@@ -225,24 +315,29 @@ expect {
 exit 0
 EXPECT
 
-if expect "$EXPECT_SCRIPT" "$ISO" "$TMP/boot-seabios.log" "${KVM_ARGS[@]}" >/dev/null 2>&1; then
-    ib_ok "SeaBIOS boot smoke test passed"
-else
-    echo "--- SeaBIOS boot smoke test output (last 80 lines) ---" >&2
-    tail -n 80 "$TMP/boot-seabios.log" >&2 || true
-    cp -f "$TMP/boot-seabios.log" "$IB_OUTPUT_DIR/" 2>/dev/null || true
-    ib_die "SeaBIOS boot smoke test failed — full log copied to $IB_OUTPUT_DIR"
-fi
+usb_boot_test() {
+    local name="$1"
+    shift
+    local log="$TMP/boot-$name.log"
+    if expect "$EXPECT_SCRIPT" "$USB_IMG" "$@" > "$log" 2>&1 < /dev/null; then
+        ib_ok "USB boot test ($name): reached the installer within the timeout"
+        # Keep the evidence next to the ISO for the artifact upload.
+        cp -f "$log" "$IB_OUTPUT_DIR/boot-usb-$name.log" 2>/dev/null || true
+        return 0
+    fi
+    echo "--- USB boot test ($name) output (last 80 lines) ---" >&2
+    tail -n 80 "$log" >&2 || true
+    cp -f "$log" "$IB_OUTPUT_DIR/" 2>/dev/null || true
+    ib_die "USB boot test ($name) failed — the ISO does not boot reliably from a dd-written stick; full log copied to $IB_OUTPUT_DIR"
+}
+
+usb_boot_test "seabios-bios" "${KVM_ARGS[@]}"
 
 if [[ -z "$OVMF" ]]; then
-    ib_warn "OVMF firmware not installed — skipping the UEFI boot smoke test (package: ovmf)"
-elif expect "$EXPECT_SCRIPT" "$ISO" "$TMP/boot-ovmf.log" "${KVM_ARGS[@]}" -bios "$OVMF" >/dev/null 2>&1; then
-    ib_ok "OVMF (UEFI) boot smoke test passed"
+    ib_warn "OVMF firmware not installed — skipping the UEFI USB boot test (package: ovmf)"
+    ib_die "OVMF firmware missing — the UEFI USB boot path is unproven (package: ovmf)"
 else
-    echo "--- OVMF boot smoke test output (last 80 lines) ---" >&2
-    tail -n 80 "$TMP/boot-ovmf.log" >&2 || true
-    cp -f "$TMP/boot-ovmf.log" "$IB_OUTPUT_DIR/" 2>/dev/null || true
-    ib_die "OVMF (UEFI) boot smoke test failed — full log copied to $IB_OUTPUT_DIR"
+    usb_boot_test "ovmf-uefi" "${KVM_ARGS[@]}" -bios "$OVMF"
 fi
 
 ib_ok "verification complete: $ISO"

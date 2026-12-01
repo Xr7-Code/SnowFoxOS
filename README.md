@@ -341,6 +341,39 @@ sudo reboot
 
 i3 starts automatically from TTY1. No display manager.
 
+### ISO install (USB stick)
+
+Alternatively, install from the prebuilt ISO (replaces Steps 1–3; the
+installer asks the same questions: language, keyboard, timezone, network
+including WLAN, username, passwords).
+
+1. **Download** the ISO from the
+   [GitHub releases](https://github.com/Xr7-Code/SnowFoxOS/releases)
+   (asset `snowfoxos-<version>-bookworm-amd64.iso`, ~1 GB) together with
+   `SHA256SUMS`.
+2. **Verify the checksum:**
+
+   ```bash
+   sha256sum -c SHA256SUMS
+   ```
+
+3. **Write it to a USB stick** (4 GB or larger; this destroys all data on
+   the stick — `sdX` is the stick, **not** a hard disk):
+
+   ```bash
+   sudo dd if=snowfoxos-*.iso of=/dev/sdX bs=4M conv=fsync status=progress
+   ```
+
+   The stick boots on legacy BIOS and on 64-bit UEFI. A CD/DVD burn works
+   too, but the USB path is what CI tests explicitly.
+4. **Disable Secure Boot** in the UEFI firmware before booting the stick.
+   SnowFoxOS uses unsigned kernels and modules (XanMod, NVIDIA DKMS); the
+   installer warns loudly when it detects enabled Secure Boot, and the
+   boot menus carry the same note.
+5. Boot from the stick and follow the installer. The packages install
+   from the ISO itself (offline, fast); the GPU/XanMod step is completed
+   automatically at first boot with network.
+
 ---
 
 ## Keyboard Shortcuts
@@ -419,7 +452,7 @@ i3 starts automatically from TTY1. No display manager.
 - **Single-user assumption.** The setup is designed for one user per machine; multi-user scenarios are untested.
 - **No Wayland.** SnowFoxOS is built on X11 (Xorg). Wayland is explicitly not planned.
 - **No NVIDIA proprietary drivers.** NVIDIA Nouveau works. For proprietary drivers, install them manually after setup.
-- **Internet required.** The installer downloads packages, fonts, and the XanMod kernel at runtime. Offline installs are not supported.
+- **Internet required (git-clone path).** The installer downloads packages, fonts, and the XanMod kernel at runtime. The **ISO path installs offline** from the pool on the stick; only the deferred GPU/XanMod step at first boot needs network.
 - **foxdock tooltips not wired yet.** `draw_tooltip()` in `draw.c` is complete and functional, but the main event loop in `main.c` does not call it. Planned for v4.1.
 
 ### Hardware Requirements

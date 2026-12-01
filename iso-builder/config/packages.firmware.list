@@ -1,10 +1,14 @@
 # Firmware for the installer environment and the ISO pool
 # (d-i needs WLAN + GPU firmware at install time, before any
-# late_command runs). Hand-maintained per ISO work order §5 —
-# these are firmware blobs, not installed by lib/ package arrays.
+# late_command runs). Hand-maintained — these are firmware blobs,
+# not installed by lib/ package arrays.
+#
+# v2 trim: firmware-nvidia-gsp removed (v1 listed it, but it is a
+# runtime dependency of the proprietary NVIDIA driver, which the
+# ISO path never installs — Nouveau is the documented fallback;
+# see docs/PACKAGES.md).
 firmware-linux
 firmware-amd-graphics
-firmware-nvidia-gsp
 firmware-realtek
 firmware-iwlwifi
 firmware-atheros

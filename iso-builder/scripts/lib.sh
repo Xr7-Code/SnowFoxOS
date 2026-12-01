@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================
-#  SnowFoxOS ISO builder — shared library
+#  SnowFoxOS ISO builder (v2) — shared library
 #  Sourced by every script in this directory. Provides config
 #  loading, path variables and log helpers. Not executable.
 # ============================================================
@@ -23,9 +23,13 @@ IB_OUTPUT_DIR="${ISO_BUILDER_OUTPUT_DIR:-$IB_ROOT/output}"
 IB_CONFIG="$IB_ROOT/config/build.conf"
 # shellcheck disable=SC2034  # consumed by gen-package-list.sh
 IB_CONFIG_DIR="$IB_ROOT/config"
+# Installer menu theme (BIOS splash / GRUB menu background)
+IB_THEME_DIR="$IB_CONFIG_DIR/branding/snowfox-theme"
 # (IB_OUTPUT_DIR is set above, env-overridable)
-# shellcheck disable=SC2034  # consumed by the step scripts
+# shellcheck disable=SC2034  # consumed by 20-build-iso.sh
 IB_OVERLAY_DIR="$IB_ROOT/overlay"
+# Generated simple-cdd workspace inputs (profiles + conf), v2 layout
+IB_PROFILES_DIR="$IB_ROOT/profiles"
 # shellcheck disable=SC2034  # consumed by 20-build-iso.sh
 IB_WORK_DIR="$IB_OUTPUT_DIR/build"
 
@@ -49,9 +53,20 @@ SECURITY_MIRROR="${SECURITY_MIRROR:-http://security.debian.org/debian-security/}
 MIRROR_COMPONENTS="${MIRROR_COMPONENTS:-main contrib non-free non-free-firmware}"
 ISO_VERSION="${ISO_VERSION:-}"
 DISKTYPE="${DISKTYPE:-DVD}"
-MAX_ISO_GB="${MAX_ISO_GB:-4}"
+SERIAL_CONSOLE="${SERIAL_CONSOLE:-true}"
+# Size budget in GiB (fractional values allowed, e.g. 1.3)
+MAX_ISO_GB="${MAX_ISO_GB:-1.3}"
+# Master switch for the tree-level branding hook (disc-end-hook.sh).
+# false = stock d-i menus, debugging only.
+BRANDING="${BRANDING:-true}"
 FIRSTBOOT_INSTALL_BROWSER="${_ENV_FIRSTBOOT_BROWSER:-${FIRSTBOOT_INSTALL_BROWSER:-none}}"
 GPG_KEY="${GPG_KEY:-}"
+# ISO metadata, applied PRE-ASSEMBLY by debian-cd (start_new_disc):
+#   DISKINFO -> /.disk/info on the image and the boot-menu titles
+#   VOLID    -> the ISO9660 volume id (max 32 chars)
+# Empty = derived from the repo VERSION file below.
+DISKINFO="${DISKINFO:-}"
+VOLID="${VOLID:-}"
 
 case "$DISKTYPE" in
     CD|DVD) ;;
@@ -71,7 +86,7 @@ esac
 # --- Logging -------------------------------------------------
 ib_info() { echo "[iso-builder] $*"; }
 ib_ok()   { echo "[iso-builder] OK: $*"; }
-ib_warn() { echo "[iso-builder] WARN: $*" >&2; }
+ib_warn() { echo "[iso-builder] WARN: $*"; }
 ib_err()  { echo "[iso-builder] ERROR: $*" >&2; }
 
 ib_die() {
@@ -91,6 +106,33 @@ ib_iso_version() {
     v="$(head -n1 "$REPO_ROOT/VERSION" 2>/dev/null | tr -d '[:space:]')"
     [[ -n "$v" ]] || v="0.0.0-unknown"
     printf '%s\n' "$v"
+}
+
+# ISO9660 volume id (max 32 chars): SNOWFOXOS_<version>, sanitized.
+ib_volid() {
+    if [[ -n "$VOLID" ]]; then
+        printf '%s\n' "$VOLID"
+        return 0
+    fi
+    local v
+    v="$(ib_iso_version | tr '[:lower:]' '[:upper:]' | tr -cd 'A-Z0-9._-')"
+    printf 'SNOWFOXOS_%s' "${v:-UNKNOWN}" | cut -c1-32
+}
+
+# /.disk/info on the image (also feeds the boot-menu titles: debian-cd
+# derives the top-level menu title distro name from DISKINFO's first word).
+ib_diskinfo() {
+    if [[ -n "$DISKINFO" ]]; then
+        printf '%s\n' "$DISKINFO"
+        return 0
+    fi
+    printf 'SnowFoxOS %s amd64 installer - Debian 12 %s' "$(ib_iso_version)" "$DIST"
+}
+
+# MAX_ISO_GB may be fractional (1.3): compute the byte budget with awk,
+# bash arithmetic cannot handle floats.
+ib_max_iso_bytes() {
+    awk -v g="$MAX_ISO_GB" 'BEGIN { printf "%d", g * 1024 * 1024 * 1024 }'
 }
 
 # Exit if any of the given commands is missing.
