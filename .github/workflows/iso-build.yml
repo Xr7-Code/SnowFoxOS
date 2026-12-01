@@ -4,12 +4,19 @@ on:
   workflow_dispatch:
     inputs:
       boot_test:
-        description: "Boot smoke test after the build (bootloader banner in QEMU; deep testing happens on real hardware)"
+        description: "USB boot tests after the build (SeaBIOS + OVMF, dd-written stick attached as disk)"
         type: choice
         default: smoke
         options:
           - smoke
           - none
+      install_test:
+        description: "Full offline install test in QEMU (nightly/manual; installs from the dd-written stick, reboots, checks i3)"
+        type: choice
+        default: none
+        options:
+          - none
+          - offline
       install_browser:
         description: "Browser that firstboot installs after the ISO install (zen|none)"
         type: choice
@@ -17,6 +24,9 @@ on:
         options:
           - none
           - zen
+  schedule:
+    # Nightly: build + boot tests + full offline install test
+    - cron: "0 3 * * *"
   push:
     tags:
       - "v*"
@@ -26,10 +36,10 @@ permissions:
 
 jobs:
   build:
-    name: Build SnowFoxOS installer ISO
+    name: Build + verify SnowFoxOS installer ISO
     runs-on: ubuntu-latest
     container: debian:12
-    timeout-minutes: 180
+    timeout-minutes: 240
 
     env:
       ISO_BUILDER_OUTPUT_DIR: /mnt/snowfox-iso
@@ -58,8 +68,9 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends \
             simple-cdd xorriso rsync genisoimage reprepro \
-            debian-archive-keyring mtools dose-extra pigz dctrl-tools \
-            distro-info-data dosfstools cpio isolinux \
+            mtools dosfstools \
+            debian-archive-keyring dose-extra pigz dctrl-tools \
+            distro-info-data cpio isolinux \
             shellcheck qemu-system-x86 qemu-utils ovmf \
             expect p7zip-full gnupg curl
 
@@ -73,13 +84,13 @@ jobs:
 
       - name: Static checks
         run: |
-          shellcheck -x iso-builder/scripts/*.sh iso-builder/build.sh
+          shellcheck -x iso-builder/scripts/*.sh iso-builder/build.sh tests/qemu-install-test.sh
           bash iso-builder/scripts/gen-package-list.sh --check
 
       - name: Build ISO
-        run: runuser -u builder -- bash -c 'cd "$GITHUB_WORKSPACE" && ./iso-builder/build.sh --no-verify'
+        run: runuser -u builder -- bash -c 'cd "$GITHUB_WORKSPACE" && bash iso-builder/build.sh --no-verify'
 
-      - name: Verify ISO
+      - name: Verify ISO (boot-structure gates + USB boot tests SeaBIOS/OVMF)
         run: runuser -u builder -- bash -c 'cd "$GITHUB_WORKSPACE" && bash iso-builder/scripts/30-verify-iso.sh'
 
       - name: Sign / checksum
@@ -98,6 +109,58 @@ jobs:
             /mnt/snowfox-iso/boot-*.log
             /mnt/snowfox-iso/build/tmp/log/
           if-no-files-found: error
+          retention-days: 14
+
+  install-test:
+    name: Full offline install test (QEMU, from dd-written stick)
+    needs: build
+    # Explicitly requested, or the nightly cron; tags skip (verified
+    # nightly instead — a full install would double tag-build time).
+    if: >-
+      ${{ github.event_name == 'schedule'
+          || (github.event_name == 'workflow_dispatch' && inputs.install_test == 'offline') }}
+    runs-on: ubuntu-latest
+    container: debian:12
+    timeout-minutes: 180
+
+    steps:
+      - name: Install git (checkout prerequisite)
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install test dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            qemu-system-x86 qemu-utils ovmf expect p7zip-full
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: snowfoxos-iso
+          path: dist
+
+      - name: Full offline install (USB stick path, SeaBIOS)
+        env:
+          HEADLESS: "1"
+          WORK_DIR: /mnt/snowfox-test
+        run: |
+          mkdir -p /mnt/snowfox-test
+          ISO_FILE="$(find dist -maxdepth 1 -name 'snowfoxos-*.iso' -print -quit)"
+          [[ -n "$ISO_FILE" ]] || { echo "no ISO in artifacts" >&2; exit 1; }
+          bash tests/qemu-install-test.sh --offline --usb --iso "$ISO_FILE"
+
+      - name: Upload install-test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: snowfoxos-install-test-logs
+          path: /mnt/snowfox-test/*.log
+          if-no-files-found: ignore
           retention-days: 14
 
   release:
@@ -130,6 +193,17 @@ jobs:
                   echo "ISO is ${SIZE_MB} MiB — above the 2 GiB release-asset limit, attaching checksums only"
               fi
           fi
+          cat > release-notes.md <<'NOTES'
+          SnowFoxOS installer ISO.
+          
+          ## Install
+          1. Verify the checksum: `sha256sum -c SHA256SUMS`
+          2. Write to a USB stick: `dd if=snowfoxos-*.iso of=/dev/sdX bs=4M conv=fsync status=progress` (replaces the stick contents; /dev/sdX is the stick, NOT a disk)
+          3. Boot from the stick (legacy BIOS or UEFI, 64-bit)
+          
+          ## Secure Boot
+          **Secure Boot must be disabled** before installing: the system uses unsigned kernels/modules (XanMod, NVIDIA DKMS) and may not boot with Secure Boot enabled.
+          NOTES
           gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
-              --title "$RELEASE_TAG" --generate-notes "${ASSETS[@]}" || \
+              --title "$RELEASE_TAG" --notes-file release-notes.md "${ASSETS[@]}" || \
               gh release upload "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --clobber "${ASSETS[@]}"
