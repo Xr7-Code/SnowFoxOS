@@ -92,7 +92,11 @@ ib_ok "BIOS boot menu: snowfox splash present"
 # No Debian branding may remain in the BIOS boot menu (titles, F-key
 # help screens) or the GRUB menu. Kernel parameter names are lowercase
 # and unaffected.
-if grep -rn 'Debian' "$TMP/extract/isolinux" >/dev/null 2>&1; then
+# -I skips binaries (syslinux modules, PNGs): vendor strings in their
+# byte streams never render in the boot menu. Every TEXT file in the
+# BIOS boot menu must be Debian-free.
+if grep -rnI 'Debian' "$TMP/extract/isolinux" >/dev/null 2>&1; then
+    grep -rnI 'Debian' "$TMP/extract/isolinux" | head -n 20 >&2 || true
     ib_die "BIOS boot menu still contains Debian branding — rebrand in branding.sh"
 fi
 if grep -Eq 'Debian' "$TMP/extract/boot/grub/grub.cfg"; then
