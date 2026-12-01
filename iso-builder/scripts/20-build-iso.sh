@@ -64,7 +64,9 @@ VOLID_FINAL="$(ib_volid)"
 DISKINFO_FINAL="$(ib_diskinfo)"
 WORK="$IB_WORK_DIR"
 PROFILES="$IB_PROFILES_DIR"
-mkdir -p "$PROFILES"
+# Workspace (IB_OUTPUT_DIR/build) is on the CI-mounted /mnt volume;
+# it may not exist yet on a fresh run — create it before cd/build.
+mkdir -p "$PROFILES" "$WORK"
 
 # --- profiles/snowfox.preseed <- installer/preseed --------------
 cp "$REPO_ROOT/installer/preseed/snowfox.preseed" "$PROFILES/snowfox.preseed"
