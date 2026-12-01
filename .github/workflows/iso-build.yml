@@ -89,10 +89,13 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: snowfoxos-iso
+          # IB_OUTPUT_DIR (ISO_BUILDER_OUTPUT_DIR) IS the output dir —
+          # build.sh writes the ISO, SHA256SUMS and boot logs to its
+          # root (no nested output/ exists).
           path: |
-            /mnt/snowfox-iso/output/*.iso
-            /mnt/snowfox-iso/output/SHA256SUMS*
-            /mnt/snowfox-iso/output/boot-*.log
+            /mnt/snowfox-iso/snowfoxos-*.iso
+            /mnt/snowfox-iso/SHA256SUMS*
+            /mnt/snowfox-iso/boot-*.log
             /mnt/snowfox-iso/build/tmp/log/
           if-no-files-found: error
           retention-days: 14
