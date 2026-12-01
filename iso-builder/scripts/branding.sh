@@ -150,10 +150,14 @@ fi
 # guide 5.4.2/5.4.4) says kernel hangs from broken firmware call for
 # boot parameters (acpi=off nomodeset) — real boards with ACPI BIOS
 # errors need that one keypress away.
-for f in "$ISOLINUX_DIR"/*.cfg "$ISOLINUX_DIR"/*.txt; do
-    [[ -f "$f" ]] || continue
+# Rebrand every TEXT file in the isolinux tree, whatever its
+# extension. -I makes grep skip binaries (syslinux modules, PNGs, the
+# boot catalog): their byte streams can carry vendor strings that
+# never render in the boot menu, while every human-readable file must
+# be Debian-free.
+while IFS= read -r -d '' f; do
     sed -i -e 's|Debian GNU/Linux|SnowFoxOS|g' -e 's|Debian|SnowFoxOS|g' "$f"
-done
+done < <(grep -rIlZ 'Debian' "$ISOLINUX_DIR" 2>/dev/null || true)
 
 REPO_URL="https://github.com/Xr7-Code/SnowFoxOS"
 {
@@ -176,8 +180,10 @@ REPO_URL="https://github.com/Xr7-Code/SnowFoxOS"
 } > "$ISOLINUX_DIR/f10.txt"
 sed -i "s|http://www.debian.org/doc/|$REPO_URL|g" "$ISOLINUX_DIR"/*.txt 2>/dev/null || true
 
-grep -rn 'Debian' "$ISOLINUX_DIR"/*.cfg "$ISOLINUX_DIR"/*.txt >/dev/null 2>&1 \
-    && ib_die "BIOS boot menu still contains Debian branding"
+if grep -rnI 'Debian' "$ISOLINUX_DIR" >/dev/null 2>&1; then
+    grep -rnI 'Debian' "$ISOLINUX_DIR" | head -n 20 >&2 || true
+    ib_die "BIOS boot menu still contains Debian branding"
+fi
 
 TXT_CFG="$ISOLINUX_DIR/txt.cfg"
 if [[ -f "$TXT_CFG" ]] && ! grep -q '^label installsafe' "$TXT_CFG"; then
