@@ -14,7 +14,6 @@ bluez-tools
 brightnessctl
 btop
 ca-certificates
-clang
 cups
 cups-bsd
 cups-client
@@ -77,8 +76,6 @@ libvulkan1
 libx11-dev
 linux-headers-amd64
 linux-image-amd64
-lld
-llvm
 lm-sensors
 locales
 lxappearance

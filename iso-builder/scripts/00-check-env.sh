@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # ============================================================
-#  SnowFoxOS ISO builder — environment check (step 00)
-#  Verifies the build host: Debian 12, required tools, disk
-#  space and network. Run before every build via build.sh.
+#  SnowFoxOS ISO builder (v2) — environment check (step 00)
+#  Verifies the build host: Debian 12, required tools, OVMF
+#  firmware, disk space and network. Run before every build
+#  via build.sh.
 # ============================================================
 
 set -euo pipefail
@@ -17,15 +18,16 @@ check_fail() {
     FAILURES=$((FAILURES + 1))
 }
 
-echo "=== SnowFoxOS ISO builder — environment check ==="
+echo "=== SnowFoxOS ISO builder (v2) — environment check ==="
 echo "repo:    $REPO_ROOT"
 echo "dist:    $DIST ($ARCH)"
 echo "mirror:  $DEBIAN_MIRROR"
+echo "budget:  MAX_ISO_GB=$MAX_ISO_GB"
 echo ""
 
 # --- simple-cdd refuses to run as root -----------------------
 if [[ "$(id -u)" -eq 0 ]]; then
-    check_fail "build-simple-cdd refuses to run as root — run ./build.sh as a regular user (sudo is not needed for the build itself)"
+    check_fail "build-simple-cdd refuses to run as root — run 'bash iso-builder/build.sh' as a regular user (sudo is not needed for the build itself)"
 fi
 
 # --- Host distribution: Debian 12 (Bookworm) ------------------
@@ -54,27 +56,34 @@ ib_require_cmds git curl gpg
 # simple-cdd stack (debian-cd ships as /usr/share/debian-cd, pulled in
 # by the simple-cdd package via its debian-cd dependency)
 ib_require_cmds build-simple-cdd reprepro xorriso rsync genisoimage
+# ISO pool assembly needs FAT tools: the preseed late_command copies the
+# overlay from /cdrom (ISO9660), but efi.img and the ESP structures are
+# FAT filesystems built by debian-cd via mtools/mkfs.msdos.
+ib_require_cmds mcopy mkfs.msdos
 # Verification / testing
 ib_require_cmds shellcheck qemu-system-x86_64 qemu-img expect 7z
 if ((FAILURES > 0)); then
-    ib_die "environment check failed — install the missing packages (see iso-builder/README.md)"
+    ib_die "environment check failed — install the missing packages (see iso-builder/README.md, section 'Build host')"
 fi
 ib_ok "all required tools present"
 
-# OVMF firmware for the UEFI boot test
+# OVMF firmware for the UEFI USB boot test.
+# Combined firmware images only — the -bios option cannot boot the
+# CODE-only flash parts (/usr/share/OVMF/OVMF_CODE*.fd), and several
+# of the .ms.fd files in the ovmf package are zero bytes.
 OVMF_CANDIDATES=(
-    /usr/share/OVMF/OVMF_CODE.fd
-    /usr/share/OVMF/OVMF_CODE_4M.fd
     /usr/share/ovmf/OVMF.fd
+    /usr/share/qemu/OVMF.fd
+    /usr/share/OVMF/OVMF.fd
 )
 OVMF_FOUND=""
 for f in "${OVMF_CANDIDATES[@]}"; do
-    [[ -f "$f" ]] && { OVMF_FOUND="$f"; break; }
+    [[ -f "$f" && -s "$f" ]] && { OVMF_FOUND="$f"; break; }
 done
 if [[ -n "$OVMF_FOUND" ]]; then
     ib_ok "OVMF firmware found: $OVMF_FOUND"
 else
-    check_fail "OVMF firmware not found (package: ovmf) — needed for the UEFI boot test"
+    check_fail "OVMF firmware not found (package: ovmf) — needed for the UEFI USB boot test"
 fi
 
 # --- Disk space ------------------------------------------------
@@ -92,6 +101,10 @@ if curl -fsS --head --max-time 15 "${DEBIAN_MIRROR}dists/${DIST}/Release" >/dev/
 else
     check_fail "cannot reach ${DEBIAN_MIRROR}dists/${DIST}/Release"
 fi
+
+# --- Theme assets (pre-assembly branding) -----------------------
+[[ -f "$IB_THEME_DIR/splash-640x480.png" ]] \
+    || check_fail "missing $IB_THEME_DIR/splash-640x480.png — the disc-end hook and the verify gate need it"
 
 if ((FAILURES > 0)); then
     ib_die "environment check failed with $FAILURES problem(s)"

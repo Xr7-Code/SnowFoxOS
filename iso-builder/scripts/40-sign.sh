@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # ============================================================
-#  SnowFoxOS ISO builder — signing (step 40)
-#  Writes output/SHA256SUMS for the built ISO and, when GPG_KEY
-#  is configured in build.conf, a detached signature next to it.
+#  SnowFoxOS ISO builder (v2) — signing (step 40)
+#  Writes SHA256SUMS for the built ISO into the output dir and,
+#  when GPG_KEY is configured in build.conf, a detached signature
+#  next to it.
 # ============================================================
 
 set -euo pipefail
@@ -20,7 +21,6 @@ if [[ -z "$ISO" ]]; then
 fi
 [[ -n "$ISO" && -f "$ISO" ]] || ib_die "no ISO found in $IB_OUTPUT_DIR (pass a path: 40-sign.sh <iso>)"
 
-cd "$IB_OUTPUT_DIR"
 SHA256SUMS="$IB_OUTPUT_DIR/SHA256SUMS"
 
 { cd "$IB_OUTPUT_DIR" && sha256sum "$(basename "$ISO")"; } > "$SHA256SUMS"

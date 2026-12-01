@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================
-#  SnowFoxOS ISO builder — overlay preparation (step 10)
+#  SnowFoxOS ISO builder (v2) — overlay preparation (step 10)
 #  Assembles the runtime payload that ships on the ISO:
 #    overlay/snowfox-overlay.tar.gz
 #      ├── late.sh, 10-..40-*.sh, firstboot/   (from installer/overlay)
