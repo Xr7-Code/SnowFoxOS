@@ -1,0 +1,38 @@
+name: Diagnostic static checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: shellcheck per file + bash -n
+        run: |
+          set +e
+          {
+            echo "### Diagnostic static checks"
+            echo ""
+            for f in iso-builder/scripts/*.sh iso-builder/build.sh tests/qemu-install-test.sh; do
+              echo "=== bash -n $f ==="
+              bash -n "$f" 2>&1
+              echo "rc=$?"
+              echo ""
+              echo "=== shellcheck -x $f ==="
+              shellcheck -x "$f" 2>&1
+              echo "rc=$?"
+              echo ""
+            done
+            echo "=== gen-package-list --check ==="
+            bash iso-builder/scripts/gen-package-list.sh --check 2>&1
+            echo "rc=$?"
+          } > summary.md 2>&1
+          cat summary.md
+      - name: Comment results on the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        if: github.event_name == 'pull_request'
+        run: gh pr comment "${{ github.event.pull_request.number }}" --repo "${{ github.repository }}" --body-file summary.md
