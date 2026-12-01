@@ -71,15 +71,19 @@ Already explicit in `lib/` (verified): `pipewire-pulse`, `pipewire-alsa`,
 Firmware for the installer environment (d-i needs WLAN + GPU firmware
 *before* any late_command runs) lives in
 `iso-builder/config/packages.firmware.list`:
-`firmware-linux`, `firmware-amd-graphics`, `firmware-nvidia-gsp`,
-`firmware-realtek`, `firmware-iwlwifi`, `firmware-atheros`,
-`firmware-brcm80211`, `firmware-misc-nonfree`.
+`firmware-linux`, `firmware-amd-graphics`, `firmware-realtek`,
+`firmware-iwlwifi`, `firmware-atheros`, `firmware-brcm80211`,
+`firmware-misc-nonfree`.
+(v2: `firmware-nvidia-gsp` removed — it is a runtime dependency of the
+proprietary NVIDIA driver, which the ISO path never installs; Nouveau is
+the documented fallback.)
 
 ### Generator exclusions
 
 | Excluded | Reason |
 |---|---|
 | `linux-xanmod-lts-x64v3` | XanMod repo only; the offline ISO path boots the stock Debian kernel (exit-75 rule) |
+| `clang`, `lld`, `llvm` | kernel/DKMS **build toolchain**: no kernel is compiled during the offline install (stock Debian kernel; iso-gpu defers to firstboot, which has network). ~500 MB pool savings — decisive for the 1.3 GB ISO budget |
 | `clang-19`, `lld-19` | not in bookworm; `kernel_drivers.sh` falls back to `clang`/`lld` |
 | `cuda-drivers-580`, `nvidia-vulkan-icd`, `libnvidia-encode1` | NVIDIA CUDA repo only (network-only path) |
 | `vlc`, `gimp`, `codium`, `onlyoffice-desktopeditors` | `ask_install` defaults to "no"; installed later via `snowfox stash` |

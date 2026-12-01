@@ -49,31 +49,40 @@ SnowFoxOS/
 │   │   ├── 40-firstboot.sh         #   firstboot payload + systemd unit (symlink fallback for chroot)
 │   │   └── firstboot/              #   snowfox-firstboot.service + firstboot.sh (retry, browser option)
 │   └── apt/99-snowfox              # APT policy (no recommends/suggests), installed on both paths
-├── iso-builder/                    # builds the bootable Debian 12 installer ISO (simple-cdd)
-│   ├── README.md                   # work order, layout, simple-cdd 0.6.9 adaptations
+├── iso-builder/                    # builds the bootable Debian 12 installer ISO (simple-cdd, v2:
+│   │                               # single xorriso master run, no post-build ISO modification)
+│   ├── README.md                   # layout, build host, CI, simple-cdd 0.6.9 adaptations (re-verified)
+│   ├── BOOT-RELIABILITY.md         # boot paths (BIOS USB / UEFI USB / CD) + how CI proves each
 │   ├── build.sh                    # entry: steps 00→40, tees to output/build-<ts>.log
-│   ├── .gitignore                  # output/, overlay/, cache/, mirror/
+│   ├── .gitignore                  # output/, overlay/, cache/, mirror/, profiles/
 │   ├── config/
-│   │   ├── build.conf              # DIST/ARCH/mirrors/LOCALE/KEYBOARD/DISKTYPE/MAX_ISO_GB/
-│   │   │                           # FIRSTBOOT_INSTALL_BROWSER/BRANDING/GPG_KEY
+│   │   ├── build.conf              # DIST/ARCH/mirrors/ISO_VERSION/DISKINFO/VOLID/DISKTYPE/
+│   │   │                           # SERIAL_CONSOLE/MAX_ISO_GB (1.3)/BRANDING/FIRSTBOOT_INSTALL_BROWSER/GPG_KEY
 │   │   ├── packages.base.list      # GENERATED from lib/ (gen-package-list.sh) — never hand-edited
 │   │   ├── packages.firmware.list  # WLAN + GPU firmware for the installer environment
-│   │   └── branding/snowfox-theme/ # installer GRUB menu theme + background
+│   │   └── branding/snowfox-theme/ # installer menu theme + splash (BIOS isolinux AND GRUB/UEFI)
 │   ├── scripts/
 │   │   ├── lib.sh                  # shared paths, config load, ib_* helpers
-│   │   ├── 00-check-env.sh         # Debian 12 host, tools, ≥25 GB, network, non-root
+│   │   ├── 00-check-env.sh         # Debian 12 host, tools (incl. mtools/dosfstools), OVMF, ≥25 GB, network
 │   │   ├── 10-prepare-overlay.sh   # git archive HEAD → overlay/snowfox/repo/, build-stamp, tar.gz
 │   │   ├── gen-package-list.sh     # lib/ arrays + apt-get install calls → packages.base.list (--check)
-│   │   ├── 20-build-iso.sh         # simple-cdd workspace (profiles/conf) + build-simple-cdd
-│   │   ├── branding.sh             # post-build GRUB theme + volume id via xorriso (BRANDING=true)
-│   │   ├── 30-verify-iso.sh        # size, preseed diff, overlay presence, pool spot-check, boot tests
+│   │   ├── 20-build-iso.sh         # simple-cdd workspace (generated profiles/conf) + two-stage build;
+│   │   │                           # measures pool size / package count / ISO size vs MAX_ISO_GB
+│   │   ├── disc-end-hook.sh        # DISC_END_HOOK: branding + boot-menu surgery on the disc TREE
+│   │   │                           # (runs inside debian-cd BEFORE xorriso — replaces v1's branding.sh)
+│   │   ├── 30-verify-iso.sh        # size + boot-structure gates (isohybrid MBR, GPT, El Torito BIOS+EFI,
+│   │   │                           # boot-info-table), content checks, pool spot-check, USB boot tests
+│   │   │                           # (dd-written stick as disk: SeaBIOS + OVMF)
 │   │   └── 40-sign.sh              # SHA256SUMS (+ gpg detach when GPG_KEY set)
 │   └── output/                     # gitignored: build dir, partial mirror, ISO, logs
 ├── tests/
-│   ├── qemu-install-test.sh        # QEMU harness: --smoke (SeaBIOS+OVMF boot), --offline, --online
+│   ├── qemu-install-test.sh        # QEMU harness: --smoke (SeaBIOS+OVMF boot), --offline, --online,
+│   │                               # --usb (dd-written stick attached as disk — the real USB path)
 │   └── expect-install.exp          # d-i driver over serial console (language/keyboard/user/partman)
 ├── docs/PACKAGES.md                # recommends-off audit method + ISO pool exclusions
-├── .github/workflows/iso-build.yml # CI: button-triggered (workflow_dispatch) + v* tag ISO builds
+├── .github/workflows/iso-build.yml # CI: workflow_dispatch + nightly cron + v* tags; build → verify
+│                                   # (boot-structure gates + USB boot tests) → sign → upload;
+│                                   # optional/nightly full offline install test from the stick
 ├── PROJECT_STRUCTURE.md            # this file
 ├── master-plan.md                  # v4 master plan (spec, prompts, roadmap)
 ├── README.md  LICENSE
