@@ -1,4 +1,4 @@
-successfully downloaded text file (SHA: e9ae9c5adf764f08109849b2e2091afcfe35c3cb)#!/usr/bin/env bash
+#!/usr/bin/env bash
 # ============================================================
 #  SnowFoxOS ISO builder (v2) — shared library
 #  Sourced by every script in this directory. Provides config
