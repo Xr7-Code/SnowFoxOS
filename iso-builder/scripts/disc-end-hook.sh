@@ -229,7 +229,7 @@ if ! grep -q 'safe mode' "$GRUB_CFG"; then
     BLOCK="$(awk '/^menuentry/{f=1} f{print} f&&/^[[:space:]]*}/{exit}' "$GRUB_CFG")"
     [[ -n "$BLOCK" ]] || ib_die "disc-end hook: no grub menuentry found for the safe-mode clone"
     SAFE="$(printf '%s\n' "$BLOCK" \
-        | sed -e "1s|menuentry.*|menuentry 'Install (safe mode, ACPI off)' {" \
+        | sed -e "1s|menuentry.*|menuentry 'Install (safe mode, ACPI off)' {|" \
               -e 's| vga=[0-9a-z]*| vga=normal|g' \
               -e 's|---|acpi=off nomodeset ---|')"
     awk -v safe="$SAFE" \
@@ -262,7 +262,20 @@ if [[ -d "$CDDIR/install.amd/gtk" ]]; then
     fi
 fi
 
-# --- 7. md5sum.txt refresh --------------------------------------
+# --- 7. Boot-menu timeout (BOOT_TIMEOUT is applied by simple-cdd
+# only AFTER image-trees - patch the tree here so both menus already
+# auto-boot at hook time; simple-cdd re-applies it before xorriso,
+# which is idempotent) -------------------------------------------
+sed -i -E 's/^[[:space:]]*[Tt][Ii][Mm][Ee][Oo][Uu][Tt][[:space:]].*/TIMEOUT 50/' "$ISO_DIR/isolinux.cfg"
+grep -Eq '^TIMEOUT 50$' "$ISO_DIR/isolinux.cfg" \
+    || printf 'TIMEOUT 50\n' >> "$ISO_DIR/isolinux.cfg"
+if grep -Eq '^[[:space:]]*set[[:space:]]+timeout=' "$GRUB_CFG"; then
+    sed -i -E 's/^[[:space:]]*set[[:space:]]+timeout=.*/set timeout=5/' "$GRUB_CFG"
+else
+    printf 'set timeout=5\n' >> "$GRUB_CFG"
+fi
+
+# --- 8. md5sum.txt refresh --------------------------------------
 # Refresh every file we changed on the disc tree (md5sum.txt was
 # written just before this hook ran). boot1/isolinux files are not
 # listed in md5sum.txt (they live outside CD1), only CD1 files are.
@@ -273,7 +286,8 @@ if [[ -d "$THEME_DIR" ]]; then
     done < <(find "$THEME_DIR" -maxdepth 1 -type f -print0)
 fi
 
-# --- 8. In-hook gates (fail the build, never ship broken) -------
+
+# --- 9. In-hook gates (fail the build, never ship broken) -------
 grep -Eq '^label installsafe' "$TXT_CFG" \
     || ib_die "disc-end hook: no safe-mode boot entry in txt.cfg"
 grep -Eq 'acpi=off nomodeset' "$TXT_CFG" \
