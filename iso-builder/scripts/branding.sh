@@ -194,6 +194,8 @@ if [[ -f "$TXT_CFG" ]] && ! grep -q '^label installsafe' "$TXT_CFG"; then
     } >> "$TXT_CFG"
 fi
 
+GRUB_CFG="$WORK/out/boot/grub/grub.cfg"
+
 if ! grep -q 'safe mode' "$GRUB_CFG"; then
     BLOCK="$(awk '/^menuentry/{f=1} f{print} f&&/^[[:space:]]*}/{exit}' "$GRUB_CFG")"
     [[ -n "$BLOCK" ]] || ib_die "no grub menuentry found for the safe-mode clone"
@@ -207,7 +209,6 @@ if ! grep -q 'safe mode' "$GRUB_CFG"; then
     mv "$GRUB_CFG.new" "$GRUB_CFG"
 fi
 
-GRUB_CFG="$WORK/out/boot/grub/grub.cfg"
 sed -i "/menuentry .*Graphical install/,/^[[:space:]]*}/d" "$GRUB_CFG"
 if grep -Eq "Graphical install" "$GRUB_CFG"; then
     ib_die "grub.cfg still offers the Graphical install"
