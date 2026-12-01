@@ -89,6 +89,44 @@ cmp -s "$SPLASH_REF" "$SPLASH_ISO" \
     || ib_die "isolinux splash is not the snowfox theme background — BIOS boot menu is unbranded"
 ib_ok "BIOS boot menu: snowfox splash present"
 
+# No Debian branding may remain in the BIOS boot menu (titles, F-key
+# help screens) or the GRUB menu. Kernel parameter names are lowercase
+# and unaffected.
+if grep -rn 'Debian' "$TMP/extract/isolinux" >/dev/null 2>&1; then
+    ib_die "BIOS boot menu still contains Debian branding — rebrand in branding.sh"
+fi
+if grep -Eq 'Debian' "$TMP/extract/boot/grub/grub.cfg"; then
+    ib_die "GRUB menu still contains Debian branding — rebrand in branding.sh"
+fi
+ib_ok "boot menus: no Debian branding in titles/help screens"
+
+# The auto-boot default must be the installer itself: `menu default`
+# has to sit inside the `label install` block of txt.cfg. Anywhere else
+# (e.g. attached to the trailing `label menu` re-entry) makes the BIOS
+# menu re-display forever on timeout — "menu stays, nothing happens".
+awk '/^label install$/{f=1} f&&/^[[:space:]]*menu default/{found=1} f&&/^label /&&!/^label install$/{f=0} END{exit !found}' \
+    "$TMP/extract/isolinux/txt.cfg" \
+    || ib_die "menu default is not inside the label install block — BIOS menu would loop instead of booting"
+ib_ok "BIOS menu auto-boots the installer (menu default inside label install)"
+
+# The GRUB theme must be ours only — a later `set theme=` line would
+# override the snowfox theme and bring back the stock Debian background.
+[[ "$(grep -c '^[[:space:]]*set theme=' "$TMP/extract/boot/grub/grub.cfg")" -eq 1 ]] \
+    || ib_die "grub.cfg theme assignment is not unique — the d-i theme would override the snowfox theme"
+grep -Eq '^[[:space:]]*set theme=/boot/grub/themes/snowfox/theme.txt' "$TMP/extract/boot/grub/grub.cfg" \
+    || ib_die "grub.cfg does not reference the snowfox theme"
+ib_ok "GRUB menu: snowfox theme is the only theme assignment"
+
+# The safe-mode boot entry (acpi=off nomodeset) for boards with broken
+# ACPI firmware — d-i install guide 5.4.2/5.4.4 workarounds.
+grep -Eq '^label installsafe' "$TMP/extract/isolinux/txt.cfg" \
+    || ib_die "no safe-mode boot entry (installsafe) in the isolinux menu"
+grep -Eq 'acpi=off nomodeset' "$TMP/extract/isolinux/txt.cfg" \
+    || ib_die "safe-mode boot entry lacks acpi=off nomodeset"
+grep -Eq "safe mode" "$TMP/extract/boot/grub/grub.cfg" \
+    || ib_die "no safe-mode menuentry in grub.cfg (UEFI path)"
+ib_ok "safe-mode boot entry present (isolinux + GRUB)"
+
 # Localization must stay interactive (standard Debian questions:
 # language -> location -> keyboard). A preseeded locale/keymap boot
 # param would silently skip those questions.
