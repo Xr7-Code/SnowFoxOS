@@ -29,7 +29,8 @@ iso-builder/
 │   ├── snowfox.preseed → ../installer/preseed/snowfox.preseed
 │   ├── packages.base.list      # GENERATED from lib/ (never hand-maintained)
 │   ├── packages.firmware.list  # WLAN + GPU firmware needed during install
-│   └── branding/               # installer GRUB menu theme + d-i splash
+│   └── branding/               # installer GRUB theme (GRUB/UEFI) + BIOS
+│                               # menu splash (isolinux/vesamenu)
 ├── scripts/
 │   ├── lib.sh                  # shared paths, config load, helpers
 │   ├── 00-check-env.sh         # Debian 12 host, tools, ≥25 GB free, network
@@ -151,6 +152,7 @@ Environment overrides:
 | n/a | the d-i boot menu (`vesamenu.c32`) does not support the serial console (syslinux advanced menu system): renders on VGA only, reads only the PS/2 keyboard — and d-i ships `timeout 0` (menu waits forever) | `BOOT_TIMEOUT="50"` in the simple-cdd conf: the menu auto-boots the default entry after 5 s (BIOS and UEFI) |
 | d-i defaults to the Graphical install entry (`gtk.cfg` holds `menu default`; the first grub menuentry is GRUB's default); the text-mode TUI is the supported path | same | `scripts/branding.sh` removes every Graphical install entry from both boot menus (isolinux gtk cfgs + grub menuentries) and makes `label install` the explicit `menu default` |
 | n/a | simple-cdd exports `KERNEL_PARAMS` for debian-cd to splice into the boot entries (preseed, profile, serial console) — but CI images provably reached the ISO without it | `scripts/branding.sh` injects the same parameters idempotently (guarded per line) into every isolinux `append` and grub `linux` line; simple-cdd tool logs (`build/tmp/log/`) are uploaded for diagnosis |
+| n/a | the BIOS boot menu (isolinux/vesamenu) uses d-i's stock `splash.png` background — branding only covered GRUB (UEFI) | `scripts/branding.sh` replaces the isolinux `splash.png` with a 640x480 copy of the theme background; verify gates on its hash |
 | n/a | nothing checks the boot configuration until the (slow) boot test runs | verify extracts `isolinux/*.cfg` + `boot/grub/grub.cfg` and gates on `console=ttyS0`, a non-zero auto-boot `TIMEOUT` and a Graphical-install-free menu before any emulator starts |
 
 ## Pool completeness (release blocker)

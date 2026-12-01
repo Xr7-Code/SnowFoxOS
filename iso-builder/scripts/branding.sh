@@ -115,6 +115,22 @@ if [[ -f "$ISOLINUX_DIR/txt.cfg" ]] \
     printf '\tmenu default\n' >> "$ISOLINUX_DIR/txt.cfg"
 fi
 
+# --- 3b. BIOS boot menu splash -----------------------------------
+# The isolinux/vesamenu menu (BIOS boot, what most older laptops use)
+# references its own splash.png from stdmenu.cfg — d-i's stock Debian
+# background. Replace it with a 640x480 copy of the snowfox theme
+# background so BIOS and UEFI menus show the same look.
+SPLASH="$THEME_SRC/splash-640x480.png"
+[[ -f "$SPLASH" ]] || ib_die "missing $SPLASH"
+for dir in "$ISOLINUX_DIR" "$TREE/CD1/isolinux"; do
+    if [[ -d "$dir" ]] && [[ -f "$dir/splash.png" ]]; then
+        cp -f "$SPLASH" "$dir/splash.png"
+    fi
+done
+if ! cmp -s "$SPLASH" "$ISOLINUX_DIR/splash.png"; then
+    ib_die "isolinux splash replacement failed"
+fi
+
 GRUB_CFG="$WORK/out/boot/grub/grub.cfg"
 sed -i "/menuentry .*Graphical install/,/^[[:space:]]*}/d" "$GRUB_CFG"
 if grep -Eq "Graphical install" "$GRUB_CFG"; then
