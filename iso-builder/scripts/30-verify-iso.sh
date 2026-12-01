@@ -77,6 +77,18 @@ if grep -rEq 'Graphical install' "$TMP/extract/isolinux" "$TMP/extract/boot/grub
 fi
 ib_ok "boot menu: text-mode install only (no Graphical install entry)"
 
+# The BIOS (isolinux/vesamenu) menu must carry the snowfox splash, not
+# d-i's stock Debian background.
+(7z x -y -o"$TMP/extract" "$ISO" 'isolinux/splash.png' 'boot/isolinux/splash.png' >/dev/null 2>&1) \
+    || true
+SPLASH_REF="$REPO_ROOT/iso-builder/config/branding/snowfox-theme/splash-640x480.png"
+SPLASH_ISO="$(find "$TMP/extract" -name splash.png -path '*isolinux*' -print -quit)"
+[[ -n "$SPLASH_ISO" ]] \
+    || ib_die "no splash.png in the isolinux boot menu — BIOS boot would show the stock d-i background"
+cmp -s "$SPLASH_REF" "$SPLASH_ISO" \
+    || ib_die "isolinux splash is not the snowfox theme background — BIOS boot menu is unbranded"
+ib_ok "BIOS boot menu: snowfox splash present"
+
 # Localization must stay interactive (standard Debian questions:
 # language -> location -> keyboard). A preseeded locale/keymap boot
 # param would silently skip those questions.
