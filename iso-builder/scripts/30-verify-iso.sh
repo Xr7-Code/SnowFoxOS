@@ -110,14 +110,17 @@ xorriso -indev "$ISO" -report_el_torito as_mkisofs > "$TMP/eltorito.txt" 2>/dev/
 # option and compare it exactly.
 eltorito_arg() {
     local opt="$1" prev="" w
+    # tr splits the report into one word per line (IFS= read would hand
+    # us whole lines unsplit); empty lines are skipped.
     while IFS= read -r w; do
+        [[ -z "$w" ]] && continue
         if [[ "$prev" == "$opt" ]]; then
             w="${w%\'}"; w="${w#\'}"; w="${w%\"}"; w="${w#\"}"; w="${w#/}"
             printf '%s\n' "$w"
             return 0
         fi
         prev="$w"
-    done < "$2"
+    done < <(tr -s ' \t' '\n' < "$2")
     return 1
 }
 BIOS_IMG="$(eltorito_arg -b "$TMP/eltorito.txt")" \
