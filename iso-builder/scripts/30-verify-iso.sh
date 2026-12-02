@@ -182,22 +182,22 @@ ib_ok "boot configuration present"
 grep -Eiq '^TIMEOUT [1-9][0-9]*$' "$TMP/extract/isolinux/isolinux.cfg" \
     || ib_die "isolinux.cfg has no auto-boot TIMEOUT — the boot menu would wait for a keypress forever"
 grep -Eq '^[[:space:]]*append .*console=ttyS0' "$TMP/extract/isolinux/"*.cfg \
-    || ib_die "isolinux boot entries lack console=ttyS0 — kernel output would never reach the serial console"
+    || ib_die "isolinux boot entries lack console=ttyS0 — kernel output would never reach the serial console (append lines: $(grep -h 'append' "$TMP/extract/isolinux/"*.cfg 2>/dev/null | head -c 300 | tr '\n' ' '))"
 grep -Eq '^set timeout=[1-9]' "$TMP/extract/boot/grub/grub.cfg" \
     || ib_die "grub.cfg has no auto-boot timeout (UEFI path would wait for a keypress forever)"
 grep -Eq 'console=ttyS0' "$TMP/extract/boot/grub/grub.cfg" \
-    || ib_die "grub.cfg lacks console=ttyS0 — the UEFI boot would be silent on the serial console"
+    || ib_die "grub.cfg lacks console=ttyS0 — the UEFI boot would be silent on the serial console (grub.cfg head: $(head -c 300 "$TMP/extract/boot/grub/grub.cfg" 2>/dev/null | tr '\n' ' '))"
 ib_ok "boot configuration: serial console + auto-boot TIMEOUT present (BIOS and UEFI)"
 
 # Preseed + profile parameters must be on every boot path.
 grep -Eq '^[[:space:]]*append .*preseed/file=' "$TMP/extract/isolinux/"*.cfg \
-    || ib_die "isolinux boot entries lack the preseed/file kernel parameter"
+    || ib_die "isolinux boot entries lack the preseed/file kernel parameter (append lines: $(grep -h 'append' "$TMP/extract/isolinux/"*.cfg 2>/dev/null | head -c 300 | tr '\n' ' '))"
 grep -Eq '^[[:space:]]*append .*simple-cdd/profiles=snowfox' "$TMP/extract/isolinux/"*.cfg \
-    || ib_die "isolinux boot entries lack the simple-cdd/profiles=snowfox kernel parameter"
+    || ib_die "isolinux boot entries lack the simple-cdd/profiles=snowfox kernel parameter (append lines: $(grep -h 'append' "$TMP/extract/isolinux/"*.cfg 2>/dev/null | head -c 300 | tr '\n' ' '))"
 grep -Eq '^[[:space:]]*linux[[:space:]].*preseed/file=' "$TMP/extract/boot/grub/grub.cfg" \
-    || ib_die "grub.cfg lacks the preseed/file kernel parameter"
+    || ib_die "grub.cfg lacks the preseed/file kernel parameter (grub.cfg head: $(head -c 300 "$TMP/extract/boot/grub/grub.cfg" 2>/dev/null | tr '\n' ' '))"
 grep -Eq '^[[:space:]]*linux[[:space:]].*simple-cdd/profiles=snowfox' "$TMP/extract/boot/grub/grub.cfg" \
-    || ib_die "grub.cfg lacks the simple-cdd/profiles=snowfox kernel parameter"
+    || ib_die "grub.cfg lacks the simple-cdd/profiles=snowfox kernel parameter (grub.cfg head: $(head -c 300 "$TMP/extract/boot/grub/grub.cfg" 2>/dev/null | tr '\n' ' '))"
 ib_ok "kernel parameters: preseed + snowfox profile present (BIOS and UEFI)"
 
 # Text-mode install only.

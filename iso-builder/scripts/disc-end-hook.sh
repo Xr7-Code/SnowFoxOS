@@ -120,25 +120,35 @@ md5_drop() {
     mv "$MD5LIST.tmp" "$MD5LIST"
 }
 
-# --- 1. Kernel parameters (idempotent belt-and-braces) ---------
-# simple-cdd computes KERNEL_PARAMS (preseed file, serial console,
-# auto profiles) and debian-cd's boot-x86 splices it into every
-# isolinux `append ... ---` line before parse_isolinux generates the
-# GRUB entries. If that splice did not happen (simple-cdd 0.6.9
-# quirks), inject the identical string here — guarded per file so we
-# never double it.
-KERNEL_PARAMS="${SNOWFOX_KERNEL_PARAMS:-}"
-if [[ -n "$KERNEL_PARAMS" ]]; then
-    for f in "$ISO_DIR"/*.cfg; do
-        [[ -f "$f" ]] || continue
-        grep -q 'preseed/file=' "$f" && continue
-        sed -i "/^[[:space:]]*append .*---/ s|---|$KERNEL_PARAMS ---|" "$f"
-    done
-    if ! grep -q 'preseed/file=' "$GRUB_CFG"; then
-        sed -i -E "s|(^[[:space:]]*linux[[:space:]]+/install\\.amd/vmlinuz[[:space:]])|\\1$KERNEL_PARAMS |" \
-            "$GRUB_CFG"
-    fi
+# --- 1. Kernel parameters (idempotent, per-parameter) -----------
+# simple-cdd/debian-cd's boot-x86 splice may carry only a subset of
+# the required parameters (observed in CI: preseed + profile spliced,
+# but no serial console). Enforce every parameter individually so a
+# partial splice is completed and a full splice is left untouched.
+# Parameters are inserted BEFORE the '---' separator (the segment
+# after --- configures the installed system, not the installer).
+# If SNOWFOX_KERNEL_PARAMS is unset, fall back to the v2 defaults.
+if [[ -n "${SNOWFOX_KERNEL_PARAMS:-}" ]]; then
+    read -r -a REQUIRED_PARAMS <<< "$SNOWFOX_KERNEL_PARAMS"
+else
+    REQUIRED_PARAMS=(
+        "preseed/file=/cdrom/simple-cdd/default.preseed"
+        "console=ttyS0,115200"
+        "console=tty0"
+        "simple-cdd/profiles=snowfox"
+    )
 fi
+for f in "$ISO_DIR"/*.cfg; do
+    [[ -f "$f" ]] || continue
+    for param in "${REQUIRED_PARAMS[@]}"; do
+        grep -qF -- "$param" "$f" && continue
+        sed -i "\\|^[[:space:]]*append.*---| s|---|$param ---|" "$f"
+    done
+done
+for param in "${REQUIRED_PARAMS[@]}"; do
+    grep -qF -- "$param" "$GRUB_CFG" && continue
+    sed -i -E "s|(^[[:space:]]*linux[[:space:]]+/install\\.amd/vmlinuz)|\\1 $param |" "$GRUB_CFG"
+done
 grep -Eq '^[[:space:]]*append .*preseed/file=' "$ISO_DIR"/*.cfg \
     || ib_die "disc-end hook: no isolinux boot entry carries the preseed kernel parameter"
 grep -Eq '^[[:space:]]*linux[[:space:]].*preseed/file=' "$GRUB_CFG" \
@@ -331,6 +341,10 @@ grep -Eiq '^TIMEOUT [1-9][0-9]*$' "$ISO_DIR/isolinux.cfg" \
     || ib_die "disc-end hook: isolinux.cfg has no auto-boot TIMEOUT (BOOT_TIMEOUT missing?)"
 grep -Eq '^set timeout=[1-9]' "$GRUB_CFG" \
     || ib_die "disc-end hook: grub.cfg has no auto-boot timeout (BOOT_TIMEOUT missing?)"
+grep -Eq '^[[:space:]]*append .*console=ttyS0' "$ISO_DIR"/*.cfg \
+    || ib_die "disc-end hook: no isolinux boot entry carries console=ttyS0"
+grep -q 'console=ttyS0' "$GRUB_CFG" \
+    || ib_die "disc-end hook: grub.cfg carries no console=ttyS0"
 cmp -s "$SPLASH" "$ISO_DIR/splash.png" \
     || ib_die "disc-end hook: splash is not the snowfox theme background"
 
