@@ -43,8 +43,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 # --- 1. size ---------------------------------------------------
 MAX_BYTES="$(ib_max_iso_bytes)"
-SIZ
-E="$(stat -c %s "$ISO")"
+SIZE="$(stat -c %s "$ISO")"
 if ((SIZE > MAX_BYTES)); then
     ib_die "ISO is $((SIZE / 1024 / 1024)) MiB — larger than the MAX_ISO_GB=${MAX_ISO_GB} GiB budget. Cut exotic firmware or non-essential packages; never cut the offline-install capability silently."
 fi
@@ -97,8 +96,7 @@ grep -qw "239" <<< "$PART_TYPES" \
 ib_ok "MBR: isohybrid partition entries present ($PART_TYPES incl. EFI system partition)"
 
 # 2d. GPT (xorriso -isohybrid-gpt-basdat): protective GPT header at LBA 1.
-dd if="$ISO" of="$TMP/gpt.bin" bs=512 skip=1 count=1 status=non
-e
+dd if="$ISO" of="$TMP/gpt.bin" bs=512 skip=1 count=1 status=none
 grep -aq 'EFI PART' "$TMP/gpt.bin" \
     || ib_die "no GPT header at LBA 1 — UEFI firmware would not find the ESP on a dd-written stick"
 ib_ok "GPT: protective header present"
@@ -166,8 +164,7 @@ grep -Eq '^set timeout=[1-9]' "$TMP/extract/boot/grub/grub.cfg" \
     || ib_die "grub.cfg has no auto-boot timeout (UEFI path would wait for a keypress forever)"
 grep -Eq 'console=ttyS0' "$TMP/extract/boot/grub/grub.cfg" \
     || ib_die "grub.cfg lacks console=ttyS0 — the UEFI boot would be silent on the serial console"
-ib_ok "boot configuration: serial console + auto-boot TIMEOUT pr
-esent (BIOS and UEFI)"
+ib_ok "boot configuration: serial console + auto-boot TIMEOUT present (BIOS and UEFI)"
 
 # Preseed + profile parameters must be on every boot path.
 grep -Eq '^[[:space:]]*append .*preseed/file=' "$TMP/extract/isolinux/"*.cfg \
@@ -199,8 +196,7 @@ ib_ok "BIOS boot menu: snowfox splash present (also used by the GRUB theme)"
 # help screens) or the GRUB menu.
 if grep -rnI 'Debian' "$TMP/extract/isolinux" >/dev/null 2>&1; then
     grep -rnI 'Debian' "$TMP/extract/isolinux" | head -n 20 >&2 || true
-    ib_die "BIOS boot menu still contains Debian branding — fix scripts/dis
-c-end-hook.sh"
+    ib_die "BIOS boot menu still contains Debian branding — fix scripts/disc-end-hook.sh"
 fi
 if grep -Eq 'Debian' "$TMP/extract/boot/grub/grub.cfg"; then
     ib_die "GRUB menu still contains Debian branding — fix scripts/disc-end-hook.sh"
@@ -237,8 +233,7 @@ else
 fi
 
 # Localization must stay interactive (standard Debian questions:
-# language -> location -> keyboard). A preseeded locale/keymap b
-oot
+# language -> location -> keyboard). A preseeded locale/keymap boot
 # param would silently skip those questions.
 if grep -rEq 'debian-installer/locale=|console-keymaps-at/keymap=|keyboard-configuration/(xkb-keymap|layout)=' \
         "$TMP/extract/isolinux" "$TMP/extract/boot/grub/grub.cfg"; then
@@ -276,8 +271,7 @@ fi
 PKG_TOTAL="$(cat "$IB_CONFIG_DIR/packages.base.list" "$IB_CONFIG_DIR/packages.firmware.list" | grep -vc '^$\|^#')"
 ib_ok "pool spot-check: all $PKG_TOTAL packages present"
 
-# --- 5. USB boot tests (SeaBIOS + O
-VMF, from a dd-written stick) --
+# --- 5. USB boot tests (SeaBIOS + OVMF, from a dd-written stick) ---
 if [[ "${ISO_BUILDER_SKIP_BOOT_TESTS:-0}" == "1" ]]; then
     ib_warn "ISO_BUILDER_SKIP_BOOT_TESTS=1 — skipping USB boot tests (all other gates still enforced)"
     ib_ok "verification complete (without boot tests): $ISO"
@@ -325,8 +319,7 @@ if {[info exists env(ISO_BUILDER_BOOT_TIMEOUT)]} {
 }
 set extra [lrange $argv 0 end]
 log_file -noappend /dev/stdout
-spawn qemu-system-x86_64 -m 
-2048 -no-reboot -nographic -boot c \
+spawn qemu-system-x86_64 -m 2048 -no-reboot -nographic -boot c \
     -drive file=[lindex $argv 0],format=raw,media=disk {*}[lrange $argv 1 end]
 
 set timeout $overall
