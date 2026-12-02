@@ -44,6 +44,39 @@ IB_SCRIPTS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 source "$IB_SCRIPTS/lib.sh"
 
+# NOTE: TDIR/DISKNUM/CDDIR are parsed here (and again below) so the
+# overlay staging below runs even when BRANDING=false.
+TDIR="${1:?usage: disc-end-hook.sh TDIR MIRROR DISKNUM CDDIR ARCHES}"
+DISKNUM="${3:?missing DISKNUM argument}"
+CDDIR="${4:?missing CDDIR argument}"
+
+# --- 0. Overlay tarball + profile preseed on the image (always,
+#        independent of BRANDING) ---------------------------------
+# The preseed late_command pulls /cdrom/simple-cdd/snowfox-overlay.tar.gz
+# from the image itself, so the tarball MUST be part of the mastered
+# tree. simple-cdd only guarantees the profile preseeds, not our
+# overlay; stage the tarball (and the profile preseed if simple-cdd
+# has not placed it yet) into the CD1 tree before xorriso masters it.
+SIMPLE_CDD_DIR="$CDDIR/simple-cdd"
+OVERLAY_TARBALL="$IB_OVERLAY_DIR/snowfox-overlay.tar.gz"
+[[ -f "$OVERLAY_TARBALL" ]] \
+    || ib_die "disc-end hook: overlay tarball missing at $OVERLAY_TARBALL (10-prepare-overlay.sh must run first)"
+mkdir -p "$SIMPLE_CDD_DIR"
+cp -f "$OVERLAY_TARBALL" "$SIMPLE_CDD_DIR/snowfox-overlay.tar.gz"
+refresh_md5_for() {
+    local rel="$1"
+    [[ -f "$CDDIR/md5sum.txt" ]] || return 0
+    awk -v f="./$rel" '$2 != f' "$CDDIR/md5sum.txt" > "$CDDIR/md5sum.txt.tmp"
+    mv "$CDDIR/md5sum.txt.tmp" "$CDDIR/md5sum.txt"
+    (cd "$CDDIR" && md5sum "./$rel") >> "$CDDIR/md5sum.txt"
+}
+refresh_md5_for "simple-cdd/snowfox-overlay.tar.gz"
+if [[ ! -f "$SIMPLE_CDD_DIR/snowfox.preseed" && -f "$REPO_ROOT/installer/preseed/snowfox.preseed" ]]; then
+    cp -f "$REPO_ROOT/installer/preseed/snowfox.preseed" "$SIMPLE_CDD_DIR/snowfox.preseed"
+    refresh_md5_for "simple-cdd/snowfox.preseed"
+fi
+ib_ok "disc-end hook: overlay tarball staged at /simple-cdd/ ($(du -h "$SIMPLE_CDD_DIR/snowfox-overlay.tar.gz" | cut -f1))"
+
 if [[ "${BRANDING:-true}" != "true" ]]; then
     ib_warn "BRANDING=false — skipping disc-end branding hook (stock d-i menus)"
     exit 0
