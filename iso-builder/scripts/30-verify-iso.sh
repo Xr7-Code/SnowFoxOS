@@ -104,9 +104,11 @@ ib_ok "GPT: protective header present"
 # 2e. El Torito catalog: BIOS (isolinux.bin) and EFI (efi.img) entries.
 xorriso -indev "$ISO" -report_el_torito as_mkisofs > "$TMP/eltorito.txt" 2>/dev/null \
     || ib_die "cannot read the El Torito catalog (xorriso -report_el_torito)"
-grep -F -- '-b isolinux/isolinux.bin' "$TMP/eltorito.txt" >/dev/null \
+# xorriso's as_mkisofs report prints the paths with a leading slash and
+# possibly quoted, so tolerate both forms.
+grep -Eq -- '-b[[:space:]]+"?/?isolinux/isolinux\.bin"?' "$TMP/eltorito.txt" \
     || ib_die "El Torito catalog has no BIOS boot entry (isolinux/isolinux.bin)"
-grep -F -- '-e boot/grub/efi.img' "$TMP/eltorito.txt" >/dev/null \
+grep -Eq -- '-e[[:space:]]+"?/?boot/grub/efi\.img"?' "$TMP/eltorito.txt" \
     || ib_die "El Torito catalog has no EFI boot entry (boot/grub/efi.img)"
 grep -Fq -- '-no-emul-boot' "$TMP/eltorito.txt" \
     || ib_die "El Torito boot entries lack -no-emul-boot"
