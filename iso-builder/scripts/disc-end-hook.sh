@@ -135,6 +135,7 @@ else
         "preseed/file=/cdrom/simple-cdd/default.preseed"
         "console=ttyS0,115200"
         "console=tty0"
+        "nomodeset"
         "simple-cdd/profiles=snowfox"
     )
 fi
@@ -274,7 +275,8 @@ if ! grep -q 'safe mode' "$GRUB_CFG"; then
     SAFE="$(printf '%s\n' "$BLOCK" \
         | sed -e "1s|menuentry.*|menuentry 'Install (safe mode, ACPI off)' {|" \
               -e 's| vga=[0-9a-z]*| vga=normal|g' \
-              -e 's|---|acpi=off nomodeset ---|')"
+              -e 's|---|acpi=off ---|' \
+              -e '/nomodeset/!s|---|nomodeset ---|')"
     awk -v safe="$SAFE" \
         '/^menuentry/{f=1} {print} f&&/^[[:space:]]*}/&&!done{print safe; done=1}' \
         "$GRUB_CFG" > "$GRUB_CFG.new"
@@ -345,6 +347,10 @@ grep -Eq '^[[:space:]]*append .*console=ttyS0' "$ISO_DIR"/*.cfg \
     || ib_die "disc-end hook: no isolinux boot entry carries console=ttyS0"
 grep -q 'console=ttyS0' "$GRUB_CFG" \
     || ib_die "disc-end hook: grub.cfg carries no console=ttyS0"
+grep -Eq '^[[:space:]]*append .*nomodeset' "$ISO_DIR"/*.cfg \
+    || ib_die "disc-end hook: no isolinux boot entry carries nomodeset"
+grep -q 'nomodeset' "$GRUB_CFG" \
+    || ib_die "disc-end hook: grub.cfg carries no nomodeset"
 cmp -s "$SPLASH" "$ISO_DIR/splash.png" \
     || ib_die "disc-end hook: splash is not the snowfox theme background"
 

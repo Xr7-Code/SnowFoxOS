@@ -152,6 +152,12 @@ CONF="$PROFILES/simple-cdd.conf"
         SNOWFOX_KERNEL_PARAMS+=" console=ttyS0,115200 console=tty0"
     fi
     SNOWFOX_KERNEL_PARAMS+=" simple-cdd/profiles=snowfox"
+    # nomodeset on every install entry: the text-mode installer needs no
+    # KMS, and a GPU driver (nouveau, amdgpu, i915, ast) taking over the
+    # display is the most common cause of a black screen right after
+    # GRUB on real hardware (reproduced on the target board with every
+    # d-i-based ISO). Safe mode additionally carries acpi=off.
+    SNOWFOX_KERNEL_PARAMS+=" nomodeset"
     echo "SNOWFOX_KERNEL_PARAMS=\"$SNOWFOX_KERNEL_PARAMS\""
 } > "$CONF"
 

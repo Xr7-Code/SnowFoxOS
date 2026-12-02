@@ -187,6 +187,10 @@ grep -Eq '^set timeout=[1-9]' "$TMP/extract/boot/grub/grub.cfg" \
     || ib_die "grub.cfg has no auto-boot timeout (UEFI path would wait for a keypress forever)"
 grep -Eq 'console=ttyS0' "$TMP/extract/boot/grub/grub.cfg" \
     || ib_die "grub.cfg lacks console=ttyS0 — the UEFI boot would be silent on the serial console (grub.cfg head: $(head -c 300 "$TMP/extract/boot/grub/grub.cfg" 2>/dev/null | tr '\n' ' '))"
+grep -Eq '^[[:space:]]*append .*nomodeset' "$TMP/extract/isolinux/"*.cfg \
+    || ib_die "isolinux boot entries lack nomodeset — KMS drivers black-screen the installer on real hardware (append lines: $(grep -h 'append' "$TMP/extract/isolinux/"*.cfg 2>/dev/null | head -c 300 | tr '\n' ' '))"
+grep -Eq 'nomodeset' "$TMP/extract/boot/grub/grub.cfg" \
+    || ib_die "grub.cfg lacks nomodeset — KMS drivers black-screen the installer on real hardware (grub.cfg head: $(head -c 300 "$TMP/extract/boot/grub/grub.cfg" 2>/dev/null | tr '\n' ' '))"
 ib_ok "boot configuration: serial console + auto-boot TIMEOUT present (BIOS and UEFI)"
 
 # Preseed + profile parameters must be on every boot path.
