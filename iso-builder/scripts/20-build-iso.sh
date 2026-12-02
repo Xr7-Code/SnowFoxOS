@@ -81,6 +81,20 @@ ib_ok "profile package list: $PKG_COUNT packages"
 # --- profiles/snowfox.extra <- overlay tarball -------------------
 printf '%s\n' "$TARBALL" > "$PROFILES/snowfox.extra"
 
+# --- stage profiles into the build workspace ---------------------
+# simple-cdd resolves profile files against simple_cdd_dir, which
+# defaults to the CURRENT DIRECTORY (variables.py:
+# PathVar("simple_cdd_dir", os.getcwd())) as
+# <simple_cdd_dir>/profiles/<profile>.<ext>. We generate into
+# $IB_PROFILES_DIR (persistent across runs), so mirror the files into
+# "$WORK/profiles" before building — otherwise the profile package
+# list is never seen, the partial mirror downloads no profile .debs
+# and the pool ends up nearly empty (observed in CI: 285 MiB ISO,
+# 4 .debs, debian-cd "E: No packages found").
+mkdir -p "$WORK/profiles"
+cp -f "$PROFILES/snowfox.packages" "$PROFILES/snowfox.preseed" \
+    "$PROFILES/snowfox.extra" "$WORK/profiles/"
+
 # --- simple-cdd conf <- config/build.conf ------------------------
 # The conf is sourced by simple-cdd with `set -a`, so every variable is
 # exported to debian-cd. Only assignments — no commands.
