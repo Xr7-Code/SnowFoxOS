@@ -142,7 +142,7 @@ for f in "$ISO_DIR"/*.cfg; do
     [[ -f "$f" ]] || continue
     for param in "${REQUIRED_PARAMS[@]}"; do
         grep -qF -- "$param" "$f" && continue
-        sed -i "\\|^[[:space:]]*append.*---| s|---|$param ---|" "$f"
+        sed -i "/^[[:space:]]*append.*---/ s|---|$param ---|" "$f"
     done
 done
 for param in "${REQUIRED_PARAMS[@]}"; do
