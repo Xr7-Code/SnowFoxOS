@@ -43,7 +43,8 @@ trap 'rm -rf "$TMP"' EXIT
 
 # --- 1. size ---------------------------------------------------
 MAX_BYTES="$(ib_max_iso_bytes)"
-SIZE="$(stat -c %s "$ISO")"
+SIZ
+E="$(stat -c %s "$ISO")"
 if ((SIZE > MAX_BYTES)); then
     ib_die "ISO is $((SIZE / 1024 / 1024)) MiB — larger than the MAX_ISO_GB=${MAX_ISO_GB} GiB budget. Cut exotic firmware or non-essential packages; never cut the offline-install capability silently."
 fi
@@ -65,23 +66,39 @@ ib_ok "MBR: boot code present"
     || ib_die "MBR lacks the 0x55AA boot signature"
 ib_ok "MBR: 0x55AA signature present"
 
-# 2c. Partition entries: the isohybrid layout must carry at least the
-#     EFI system partition (type 0xEF) next to the ISO partition.
-PTYPES="$(od -An -tu1 -j 446 -N 64 "$TMP/mbr.bin" | tr -s ' ' '\n' | sed '/^$/d')"
-PART_TYPES=""
-for i in 0 1 2 3; do
-    base=$((i * 16))
-    type="$(printf '%s\n' "$PTYPES" | sed -n "$((base + 5))p")"
-    [[ -n "$type" && "$type" != "0" ]] && PART_TYPES+="$type "
-done
+# 2c. Partition entries: xorriso's isohybrid layout with
+#     -isohybrid-gpt-basdat (what debian-cd uses) is:
+#       - partition 1 = the ISO itself, MBR type 0x00 (xorriso does
+#         NOT use 0x17 when -isohybrid-gpt-basdat is set),
+#       - one entry of type 0xEF = the El Torito EFI image, which is
+#         what EFI firmware actually boots from a dd-written stick.
+#     See xorrisofs(1): "The MBR partition of type 0xEF is what
+#     actually is used by EFI firmware for booting from USB stick.
+#     The MBR partition for PC-BIOS gets type 0x00 rather than 0x17
+#     in this case."
+#     Therefore a slot counts as "real" only when its sector count
+#     (entry bytes 12..15, little-endian) is non-zero — filtering by
+#     the type byte would wrongly drop the type-0x00 ISO partition.
+PART_INFO="$(dd if="$TMP/mbr.bin" bs=1 skip=446 count=64 status=none \
+    | od -An -tu1 | tr -s ' ' '\n' | sed '/^$/d' | awk '
+    { b[NR - 1] = $1 }
+    END {
+        for (i = 0; i < 4; i++) {
+            o = i * 16
+            cnt = b[o + 12] + b[o + 13] * 256 + b[o + 14] * 65536 + b[o + 15] * 16777216
+            if (cnt > 0) printf "%d ", b[o + 4]
+        }
+    }')"
+PART_TYPES="${PART_INFO% }"
 grep -qw "239" <<< "$PART_TYPES" \
     || ib_die "MBR partition table has no EFI system partition (type 0xEF) — UEFI USB boot would fail (found types: ${PART_TYPES:-none})"
 [[ "$(wc -w <<< "$PART_TYPES")" -ge 2 ]] \
-    || ib_die "MBR partition table has fewer than 2 entries — isohybrid layout incomplete (found types: $PART_TYPES)"
+    || ib_die "MBR partition table has fewer than 2 real entries (ISO data partition + EFI system partition) — isohybrid layout incomplete (found types: $PART_TYPES)"
 ib_ok "MBR: isohybrid partition entries present ($PART_TYPES incl. EFI system partition)"
 
 # 2d. GPT (xorriso -isohybrid-gpt-basdat): protective GPT header at LBA 1.
-dd if="$ISO" of="$TMP/gpt.bin" bs=512 skip=1 count=1 status=none
+dd if="$ISO" of="$TMP/gpt.bin" bs=512 skip=1 count=1 status=non
+e
 grep -aq 'EFI PART' "$TMP/gpt.bin" \
     || ib_die "no GPT header at LBA 1 — UEFI firmware would not find the ESP on a dd-written stick"
 ib_ok "GPT: protective header present"
@@ -115,6 +132,7 @@ ib_ok "isolinux boot-info-table: consistent (self LBA $BOOT_LBA of $TOTAL_LBAS)"
 
 # 2g. efi.img contents: the embedded EFI image must contain the
 #     bootloader the ESP entry points at.
+
 (7z x -y -o"$TMP/efi" "$ISO" boot/grub/efi.img >/dev/null) \
     || ib_die "cannot extract boot/grub/efi.img from the ISO"
 if ! 7z l -ba "$TMP/efi/boot/grub/efi.img" 2>/dev/null | grep -Eqi 'EFI/boot/(bootx64|grubx64)\.efi'; then
@@ -148,7 +166,8 @@ grep -Eq '^set timeout=[1-9]' "$TMP/extract/boot/grub/grub.cfg" \
     || ib_die "grub.cfg has no auto-boot timeout (UEFI path would wait for a keypress forever)"
 grep -Eq 'console=ttyS0' "$TMP/extract/boot/grub/grub.cfg" \
     || ib_die "grub.cfg lacks console=ttyS0 — the UEFI boot would be silent on the serial console"
-ib_ok "boot configuration: serial console + auto-boot TIMEOUT present (BIOS and UEFI)"
+ib_ok "boot configuration: serial console + auto-boot TIMEOUT pr
+esent (BIOS and UEFI)"
 
 # Preseed + profile parameters must be on every boot path.
 grep -Eq '^[[:space:]]*append .*preseed/file=' "$TMP/extract/isolinux/"*.cfg \
@@ -180,7 +199,8 @@ ib_ok "BIOS boot menu: snowfox splash present (also used by the GRUB theme)"
 # help screens) or the GRUB menu.
 if grep -rnI 'Debian' "$TMP/extract/isolinux" >/dev/null 2>&1; then
     grep -rnI 'Debian' "$TMP/extract/isolinux" | head -n 20 >&2 || true
-    ib_die "BIOS boot menu still contains Debian branding — fix scripts/disc-end-hook.sh"
+    ib_die "BIOS boot menu still contains Debian branding — fix scripts/dis
+c-end-hook.sh"
 fi
 if grep -Eq 'Debian' "$TMP/extract/boot/grub/grub.cfg"; then
     ib_die "GRUB menu still contains Debian branding — fix scripts/disc-end-hook.sh"
@@ -217,7 +237,8 @@ else
 fi
 
 # Localization must stay interactive (standard Debian questions:
-# language -> location -> keyboard). A preseeded locale/keymap boot
+# language -> location -> keyboard). A preseeded locale/keymap b
+oot
 # param would silently skip those questions.
 if grep -rEq 'debian-installer/locale=|console-keymaps-at/keymap=|keyboard-configuration/(xkb-keymap|layout)=' \
         "$TMP/extract/isolinux" "$TMP/extract/boot/grub/grub.cfg"; then
@@ -255,7 +276,8 @@ fi
 PKG_TOTAL="$(cat "$IB_CONFIG_DIR/packages.base.list" "$IB_CONFIG_DIR/packages.firmware.list" | grep -vc '^$\|^#')"
 ib_ok "pool spot-check: all $PKG_TOTAL packages present"
 
-# --- 5. USB boot tests (SeaBIOS + OVMF, from a dd-written stick) --
+# --- 5. USB boot tests (SeaBIOS + O
+VMF, from a dd-written stick) --
 if [[ "${ISO_BUILDER_SKIP_BOOT_TESTS:-0}" == "1" ]]; then
     ib_warn "ISO_BUILDER_SKIP_BOOT_TESTS=1 — skipping USB boot tests (all other gates still enforced)"
     ib_ok "verification complete (without boot tests): $ISO"
@@ -303,7 +325,8 @@ if {[info exists env(ISO_BUILDER_BOOT_TIMEOUT)]} {
 }
 set extra [lrange $argv 0 end]
 log_file -noappend /dev/stdout
-spawn qemu-system-x86_64 -m 2048 -no-reboot -nographic -boot c \
+spawn qemu-system-x86_64 -m 
+2048 -no-reboot -nographic -boot c \
     -drive file=[lindex $argv 0],format=raw,media=disk {*}[lrange $argv 1 end]
 
 set timeout $overall
