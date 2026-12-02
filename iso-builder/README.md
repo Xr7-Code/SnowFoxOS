@@ -139,12 +139,16 @@ Environment overrides:
   unsigned; the installer warns loudly when it detects enabled Secure
   Boot. The note is in both boot menus (GRUB title, F1 help), the README
   "ISO install" section and the release notes.
-- **Safe mode:** both menus carry an `Install (safe mode, ACPI off)`
-  entry (`acpi=off nomodeset`) for boards with broken ACPI firmware —
-  the official d-i troubleshooting (installation guide §5.4.2/§5.4.4)
-  recommends boot parameters when the kernel hangs during boot. If a
-  machine hangs with ACPI BIOS errors, boot the safe entry first, then
-  update the motherboard firmware.
+- **Safe mode:** both menus carry the d-i troubleshooting ladder
+  (installation guide §5.4.2/§5.4.4):
+  `Install (safe mode, no APIC)` (`noapic nolapic`) and, as the last
+  resort, `Install (safe mode, ACPI off)` (`acpi=off nomodeset`). Try
+  the no-APIC entry first for disk/partitioner or network errors:
+  `acpi=off` also disables ACPI disk and NIC enumeration on many
+  boards, which makes partman list the disk but fail on it, and cuts
+  the offline installer off from the network. If a machine hangs with
+  ACPI BIOS errors, boot the ACPI-off entry first, then update the
+  motherboard firmware.
 - The QEMU USB boot tests prove the image boots in BIOS and UEFI mode
   from a dd-written stick; a hang on one specific board is a
   firmware/ACPI issue on that board, not an image defect — cross-check

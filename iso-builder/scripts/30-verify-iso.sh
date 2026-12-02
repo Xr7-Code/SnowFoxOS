@@ -239,15 +239,26 @@ awk '/^label install$/{f=1} f&&/^[[:space:]]*menu default/{found=1} f&&/^label /
     || ib_die "menu default is not inside the label install block — BIOS menu would loop instead of booting"
 ib_ok "BIOS menu auto-boots the installer (menu default inside label install)"
 
-# Safe-mode boot entry (acpi=off nomodeset) for boards with broken
-# ACPI firmware — d-i install guide 5.4.2/5.4.4 workarounds.
+# Safe-mode boot entries for the d-i troubleshooting ladder (install
+# guide 5.4.2/5.4.4): noapic nolapic first (keeps ACPI disk/NIC
+# enumeration working), acpi=off nomodeset as the last resort.
+grep -Eq '^label installnoapic' "$TMP/extract/isolinux/txt.cfg" \
+    || ib_die "no noapic safe-mode boot entry (installnoapic) in the isolinux menu"
+grep -A5 '^label installnoapic' "$TMP/extract/isolinux/txt.cfg" | grep -Eq 'append .*preseed/file=' \
+    || ib_die "installnoapic entry lacks the preseed kernel parameter (safe-mode install would skip the SnowFox late_command)"
+grep -A5 '^label installnoapic' "$TMP/extract/isolinux/txt.cfg" | grep -Eq 'noapic nolapic' \
+    || ib_die "noapic safe-mode boot entry lacks noapic nolapic"
 grep -Eq '^label installsafe' "$TMP/extract/isolinux/txt.cfg" \
     || ib_die "no safe-mode boot entry (installsafe) in the isolinux menu"
-grep -Eq 'acpi=off nomodeset' "$TMP/extract/isolinux/txt.cfg" \
+grep -A5 '^label installsafe' "$TMP/extract/isolinux/txt.cfg" | grep -Eq 'append .*preseed/file=' \
+    || ib_die "installsafe entry lacks the preseed kernel parameter (safe-mode install would skip the SnowFox late_command)"
+grep -A5 '^label installsafe' "$TMP/extract/isolinux/txt.cfg" | grep -Eq 'acpi=off' \
     || ib_die "safe-mode boot entry lacks acpi=off nomodeset"
-grep -Eq "safe mode" "$TMP/extract/boot/grub/grub.cfg" \
+grep -Eq 'no APIC' "$TMP/extract/boot/grub/grub.cfg" \
+    || ib_die "no noapic safe-mode menuentry in grub.cfg (UEFI path)"
+grep -Eq 'safe mode' "$TMP/extract/boot/grub/grub.cfg" \
     || ib_die "no safe-mode menuentry in grub.cfg (UEFI path)"
-ib_ok "safe-mode boot entry present (isolinux + GRUB)"
+ib_ok "safe-mode boot entries present (noapic + acpi=off, isolinux + GRUB)"
 
 # Secure Boot: the note must be documented in both menus (unsigned
 # XanMod/DKMS later in the installed system).

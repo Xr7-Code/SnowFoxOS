@@ -147,3 +147,4 @@ xserver-xorg-video-vesa
 xsettingsd
 xss-lock
 zram-tools
+zstd
