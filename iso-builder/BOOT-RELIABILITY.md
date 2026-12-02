@@ -57,10 +57,12 @@ tree is complete and **before** `make_image` runs xorriso; a non-zero exit
 fails the build):
 
 - text-mode-only menus, `menu default` inside `label install`, safe-mode
-  entry (`acpi=off nomodeset`), snowfox splash (which also brands the GRUB
-  theme, since it points at `/isolinux/splash.png`), rebranded titles and
-  F1/F3/F10 help with the Secure Boot note, kernel-parameter injection
-  (idempotent), GTK installer binaries dropped, `md5sum.txt` refreshed.
+  entries (`noapic nolapic`, then `acpi=off nomodeset`), snowfox splash
+  (which also brands the GRUB theme, since it points at
+  `/isolinux/splash.png`), rebranded titles and F1/F3/F10 help with the
+  Secure Boot note, kernel-parameter injection (idempotent, full append
+  copy for the safe-mode entries), GTK installer binaries dropped,
+  `md5sum.txt` refreshed.
 
 ## How CI proves each path (30-verify-iso.sh)
 

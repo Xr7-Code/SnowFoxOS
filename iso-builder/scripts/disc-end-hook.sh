@@ -28,11 +28,12 @@
 #  What it does:
 #    BIOS (boot1/isolinux): text-mode only (Graphical install
 #      removed), `menu default` inside `label install`, safe-mode
-#      entry (acpi=off nomodeset), snowfox splash, rebranded menu
+#      entries (noapic nolapic, then acpi=off nomodeset), snowfox
+#      splash, rebranded menu
 #      and help text with a Secure Boot note, kernel params
 #      (preseed/profile/serial) injected if simple-cdd did not.
 #    UEFI (CD1/boot/grub): Graphical install menuentry removed,
-#      safe-mode menuentry added, kernel params injected if
+#      safe-mode menuentries added, kernel params injected if
 #      missing, theme titles rebranded incl. the Secure Boot note.
 #    Both: GTK installer binaries (install.amd/gtk) dropped — the
 #      text-mode TUI is the supported path (~60 MB saved).
@@ -182,23 +183,46 @@ awk '/^label install$/{f=1} f&&/^[[:space:]]*menu default/{found=1} f&&/^label /
     "$TXT_CFG" \
     || ib_die "disc-end hook: menu default is not inside the label install block"
 
-# --- 3. BIOS safe-mode entry -----------------------------------
+# --- 3. BIOS safe-mode entries -----------------------------------
 # Official d-i troubleshooting (install guide 5.4.2/5.4.4) says kernel
-# hangs from broken firmware call for boot parameters (acpi=off
-# nomodeset) — real boards with ACPI BIOS errors need that entry one
-# keypress away.
-if ! grep -q '^label installsafe' "$TXT_CFG"; then
-    KERN="$(awk '/^label install$/{f=1} f&&/^[[:space:]]*kernel /{print $2; exit}' "$TXT_CFG")"
-    INITRD="$(awk '/^label install$/{f=1} f&&/append /{for(i=1;i<=NF;i++) if($i ~ /^initrd=/) print $i; exit}' "$TXT_CFG")"
-    [[ -n "$KERN" && -n "$INITRD" ]] \
-        || ib_die "disc-end hook: cannot derive kernel/initrd for the safe-mode entry from txt.cfg"
+# hangs from broken firmware call for boot parameters (noapic nolapic,
+# then acpi=off; nomodeset is already on every entry). The ladder goes
+# from least to most invasive because acpi=off also takes down the
+# disk controllers and the NIC on many boards — the partitioner then
+# lists the disk but fails on it and falls back to the disk menu.
+# noapic keeps ACPI disk enumeration working, so it must be tried
+# FIRST; acpi=off stays the last resort.
+KERN="$(awk '/^label install$/{f=1} f&&/^[[:space:]]*kernel /{print $2; exit}' "$TXT_CFG")"
+APPEND="$(awk '/^label install$/{f=1} f&&/^[[:space:]]*append /{sub(/^[[:space:]]*append[[:space:]]+/, ""); print; exit}' "$TXT_CFG")"
+[[ -n "$KERN" && -n "$APPEND" ]] \
+    || ib_die "disc-end hook: cannot derive kernel/append for the safe-mode entries from txt.cfg"
+# The safe entries MUST be a full copy of the install entry's append
+# line (preseed, serial console, profile params) — without the preseed
+# parameter the SnowFox late_command never runs in a safe-mode install.
+# They differ only in vga and the ladder parameters spliced before the
+# '---' separator.
+[[ "$APPEND" == *---* ]] \
+    || ib_die "disc-end hook: install append line has no '---' separator: $APPEND"
+APPEND_NOAPIC="$(printf '%s' "$APPEND" | sed -E -e 's#(^|[[:space:]])vga=[0-9a-z]*#\1vga=normal#' -e 's|---|noapic nolapic ---|')"
+APPEND_ACPIOFF="$(printf '%s' "$APPEND" | sed -E -e 's#(^|[[:space:]])vga=[0-9a-z]*#\1vga=normal#' -e 's|---|acpi=off ---|')"
+
+cat_safe_label() {
+    local label="$1" menu="$2" append="$3"
     {
         echo ''
-        echo 'label installsafe'
-        printf '\tmenu label ^Install (safe mode, ACPI off)\n'
+        printf 'label %s\n' "$label"
+        printf '\tmenu label %s\n' "$menu"
         printf '\tkernel %s\n' "$KERN"
-        printf '\tappend vga=normal %s acpi=off nomodeset --- quiet\n' "$INITRD"
+        printf '\tappend %s\n' "$append"
     } >> "$TXT_CFG"
+}
+
+if ! grep -q '^label installnoapic' "$TXT_CFG"; then
+    cat_safe_label installnoapic '^Install (safe mode, no APIC)' "$APPEND_NOAPIC"
+fi
+
+if ! grep -q '^label installsafe' "$TXT_CFG"; then
+    cat_safe_label installsafe '^Install (safe mode, ACPI off)' "$APPEND_ACPIOFF"
 fi
 
 # --- 4. BIOS splash + rebranding --------------------------------
@@ -228,8 +252,9 @@ REPO_URL="https://github.com/Xr7-Code/SnowFoxOS"
     printf '<F2>  Prerequisites for installing.\n'
     printf '<F3>  Boot methods.\n'
     printf '<F5>  Special boot parameters - overview.\n'
-    printf 'If the boot hangs after the menu, pick "Install (safe mode)"\n'
-    printf '(acpi=off nomodeset) or add parameters at the boot: prompt.\n'
+    printf 'If the boot hangs after the menu, try "Install (safe mode,\n'
+    printf 'no APIC)" first, then "Install (safe mode, ACPI off)".\n'
+    printf 'Parameters can also be added at the boot: prompt.\n'
     printf 'NOTE: Disable Secure Boot before installing. The installed\n'
     printf 'system uses unsigned kernels/modules (XanMod, NVIDIA DKMS);\n'
     printf 'with Secure Boot on it may not boot.\n'
@@ -249,8 +274,10 @@ sed -i "s|http://www.debian.org/doc/|$REPO_URL|g" "$ISO_DIR"/*.txt 2>/dev/null |
     printf '\x19\f'
     printf 'Boot methods                                                  F3\n\n'
     printf '"Install"              normal installation (text mode).\n'
-    printf '"Install (safe mode)"  acpi=off nomodeset, for boards with\n'
-    printf '                       broken ACPI firmware.\n'
+    printf '"Install (safe mode,   noapic nolapic, for IRQ/APIC\n'
+    printf '   no APIC)"           problems (disk or network errors).\n'
+    printf '"Install (safe mode,   acpi=off nomodeset, for boards with\n'
+    printf '   ACPI off)"          broken ACPI firmware (last resort).\n'
     printf 'boot: prompt           press TAB in the menu and add\n'
     printf '                       parameters after ---.\n'
 } > "$ISO_DIR/f3.txt"
@@ -268,19 +295,30 @@ if grep -Eq "Graphical install" "$GRUB_CFG"; then
     ib_die "disc-end hook: grub.cfg still offers the Graphical install"
 fi
 
-# Safe mode: clone the first menuentry and add the ACPI-off parameters.
-if ! grep -q 'safe mode' "$GRUB_CFG"; then
-    BLOCK="$(awk '/^menuentry/{f=1} f{print} f&&/^[[:space:]]*}/{exit}' "$GRUB_CFG")"
-    [[ -n "$BLOCK" ]] || ib_die "disc-end hook: no grub menuentry found for the safe-mode clone"
-    SAFE="$(printf '%s\n' "$BLOCK" \
-        | sed -e "1s|menuentry.*|menuentry 'Install (safe mode, ACPI off)' {|" \
+# Safe mode: clone the first menuentry for each rung of the boot
+# parameter ladder (no APIC first, ACPI off last — see the BIOS
+# section above). Each clone is inserted right after the first block,
+# so the clones must be created in REVERSE menu order (ACPI off, then
+# no APIC) to end up in ladder order.
+grub_safe_clone() {
+    local title="$1" params="$2"
+    local block safe
+    block="$(awk '/^menuentry/{f=1} f{print} f&&/^[[:space:]]*}/{exit}' "$GRUB_CFG")"
+    [[ -n "$block" ]] || ib_die "disc-end hook: no grub menuentry found for the safe-mode clone"
+    safe="$(printf '%s\n' "$block" \
+        | sed -e "1s|menuentry.*|menuentry '${title}' {|" \
               -e 's| vga=[0-9a-z]*| vga=normal|g' \
-              -e 's|---|acpi=off ---|' \
-              -e '/nomodeset/!s|---|nomodeset ---|')"
-    awk -v safe="$SAFE" \
+              -e "/^[[:space:]]*linux/ s|---|${params} ---|")"
+    awk -v safe="$safe" \
         '/^menuentry/{f=1} {print} f&&/^[[:space:]]*}/&&!done{print safe; done=1}' \
         "$GRUB_CFG" > "$GRUB_CFG.new"
     mv "$GRUB_CFG.new" "$GRUB_CFG"
+}
+if ! grep -q 'ACPI off' "$GRUB_CFG"; then
+    grub_safe_clone 'Install (safe mode, ACPI off)' 'acpi=off'
+fi
+if ! grep -q 'no APIC' "$GRUB_CFG"; then
+    grub_safe_clone 'Install (safe mode, no APIC)' 'noapic nolapic'
 fi
 
 # Theme titles: rebrand + put the Secure Boot note into the menu title
@@ -333,10 +371,20 @@ fi
 
 
 # --- 9. In-hook gates (fail the build, never ship broken) -------
+grep -Eq '^label installnoapic' "$TXT_CFG" \
+    || ib_die "disc-end hook: no noapic safe-mode boot entry in txt.cfg"
+grep -A5 '^label installnoapic' "$TXT_CFG" | grep -Eq 'append .*preseed/file=' \
+    || ib_die "disc-end hook: installnoapic entry lacks the preseed kernel parameter"
+grep -A5 '^label installnoapic' "$TXT_CFG" | grep -Eq 'noapic nolapic' \
+    || ib_die "disc-end hook: noapic safe-mode entry lacks noapic nolapic"
 grep -Eq '^label installsafe' "$TXT_CFG" \
     || ib_die "disc-end hook: no safe-mode boot entry in txt.cfg"
-grep -Eq 'acpi=off nomodeset' "$TXT_CFG" \
+grep -A5 '^label installsafe' "$TXT_CFG" | grep -Eq 'append .*preseed/file=' \
+    || ib_die "disc-end hook: installsafe entry lacks the preseed kernel parameter"
+grep -A5 '^label installsafe' "$TXT_CFG" | grep -Eq 'acpi=off' \
     || ib_die "disc-end hook: safe-mode entry lacks acpi=off nomodeset"
+grep -Eq 'no APIC' "$GRUB_CFG" \
+    || ib_die "disc-end hook: no noapic safe-mode menuentry in grub.cfg"
 grep -Eq 'safe mode' "$GRUB_CFG" \
     || ib_die "disc-end hook: no safe-mode menuentry in grub.cfg"
 grep -Eiq '^TIMEOUT [1-9][0-9]*$' "$ISO_DIR/isolinux.cfg" \

@@ -156,7 +156,8 @@ CONF="$PROFILES/simple-cdd.conf"
     # KMS, and a GPU driver (nouveau, amdgpu, i915, ast) taking over the
     # display is the most common cause of a black screen right after
     # GRUB on real hardware (reproduced on the target board with every
-    # d-i-based ISO). Safe mode additionally carries acpi=off.
+    # d-i-based ISO). Safe mode additionally carries the d-i troubleshooting
+    # ladder (noapic nolapic, then acpi=off).
     SNOWFOX_KERNEL_PARAMS+=" nomodeset"
     echo "SNOWFOX_KERNEL_PARAMS=\"$SNOWFOX_KERNEL_PARAMS\""
 } > "$CONF"

@@ -82,7 +82,7 @@ audit_recommends() {
 
 BASE_PACKAGES=(
     curl wget git unzip
-    ca-certificates aria2 fzf jq lz4 gnupg
+    ca-certificates aria2 fzf jq lz4 zstd gnupg
     pciutils usbutils htop btop irqbalance
     bash-completion sudo openssh-client
     xdg-utils xdg-user-dirs

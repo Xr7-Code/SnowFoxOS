@@ -14,7 +14,9 @@ board with every d-i-based ISO.
 Mitigation (default in v2): every install entry carries `nomodeset`.
 The text-mode installer does not need KMS; the framebuffer console
 (vesafb on BIOS, efifb on UEFI) is enough. Safe mode additionally
-carries `acpi=off` for boards with broken ACPI firmware.
+carries the d-i troubleshooting ladder: `noapic nolapic` first, then
+`acpi=off` for boards with broken ACPI firmware (last resort — it also
+takes down ACPI disk/NIC enumeration on many boards).
 
 If even the safe-mode entry stays black: press TAB in the isolinux menu
 (or `e` in GRUB) and add parameters at the `boot:` prompt, e.g.
