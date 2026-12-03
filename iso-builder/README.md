@@ -215,7 +215,11 @@ the full GPU experience.
 
 `config/packages.base.list` is **generated**
 (`scripts/gen-package-list.sh`) from the `lib/` package arrays and
-`apt-get install` calls of the ISO-path modules. Exclusions are
+`apt-get install` calls of the ISO-path modules. In addition the
+generator appends the `POOL_ONLY` supplements (UEFI bootloader
+packages that must be in the pool for d-i's grub-installer but must
+not be installed into `/target`: `efibootmgr`, `grub-efi-amd64-signed`,
+`shim-signed` — see the generator header). Exclusions are
 documented in the generator and in `docs/PACKAGES.md`:
 
 - XanMod kernel (external repo; offline ISO boots the stock Debian kernel)
