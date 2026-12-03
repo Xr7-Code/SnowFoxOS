@@ -24,6 +24,13 @@ on:
         options:
           - none
           - zen
+      partman_probe:
+        description: "Manual partitioning round-trip probe in QEMU (runs in the nightly too)"
+        type: choice
+        default: none
+        options:
+          - none
+          - yes
   schedule:
     # Nightly: build + boot tests + full offline install test
     - cron: "0 3 * * *"
@@ -33,6 +40,13 @@ on:
 
 permissions:
   contents: write
+
+# The container image defaults steps to dash/sh — bash-only test
+# steps (e.g. [[ ]] in the install-test job) died with "[[: not found"
+# and the full offline install test never actually ran. Force bash.
+defaults:
+  run:
+    shell: bash
 
 jobs:
   build:
@@ -118,7 +132,8 @@ jobs:
     # nightly instead — a full install would double tag-build time).
     if: >-
       ${{ github.event_name == 'schedule'
-          || (github.event_name == 'workflow_dispatch' && inputs.install_test == 'offline') }}
+          || (github.event_name == 'workflow_dispatch' && inputs.install_test == 'offline')
+          || (github.event_name == 'workflow_dispatch' && inputs.partman_probe == 'yes') }}
     runs-on: ubuntu-latest
     container: debian:12
     timeout-minutes: 180
@@ -144,7 +159,25 @@ jobs:
           name: snowfoxos-iso
           path: dist
 
+      - name: Manual partman probe (SeaBIOS + OVMF)
+        if: >-
+          ${{ github.event_name == 'schedule'
+              || (github.event_name == 'workflow_dispatch' && inputs.partman_probe == 'yes') }}
+        env:
+          WORK_DIR: /mnt/snowfox-test
+        run: |
+          mkdir -p /mnt/snowfox-test
+          ISO_FILE="$(find dist -maxdepth 1 -name 'snowfoxos-*.iso' -print -quit)"
+          if [[ -z "$ISO_FILE" ]]; then
+              echo "no ISO in artifacts" >&2
+              exit 1
+          fi
+          bash tests/qemu-install-test.sh --partman-probe --iso "$ISO_FILE"
+
       - name: Full offline install (USB stick path, SeaBIOS)
+        if: >-
+          ${{ github.event_name == 'schedule'
+              || (github.event_name == 'workflow_dispatch' && inputs.install_test == 'offline') }}
         env:
           HEADLESS: "1"
           WORK_DIR: /mnt/snowfox-test

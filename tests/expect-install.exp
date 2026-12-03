@@ -6,6 +6,7 @@
 #  Usage (called by tests/qemu-install-test.sh, not directly):
 #    expect tests/expect-install.exp --smoke <serial-log> -- <qemu...>
 #    expect tests/expect-install.exp --install <serial-log> -- <qemu...>
+#    expect tests/expect-install.exp --partman-probe <serial-log> -- <qemu...>
 #
 #  --smoke:   boot the ISO and wait for the installer kernel on
 #             the serial console (SERIAL_CONSOLE=true required).
@@ -16,6 +17,12 @@
 #             Time zone follows d-i's country default (Europe/Berlin);
 #             adjust the country step below if Europe/Vienna is
 #             required for a test run.
+#  --partman-probe: drive d-i into MANUAL partitioning, select the
+#             disk, create a new empty partition table and verify
+#             partman returns to the partition overview (the exact
+#             interaction reported as a "loop"). Does NOT write the
+#             changes — the VM is killed after the probe. Requires a
+#             FRESH (unpartitioned) disk in the VM.
 #
 #  The newt dialog navigation depends on the exact d-i bookworm
 #  dialog texts; if d-i changes, tune the expect patterns here.
@@ -29,9 +36,10 @@ set qemu_idx 0
 for { set i 0 } { $i < [llength $argv] } { incr i } {
     set a [lindex $argv $i]
     switch -- $a {
-        --smoke   { set mode smoke }
-        --install { set mode install }
-        --        { set qemu_idx [expr {$i + 1}] }
+        --smoke         { set mode smoke }
+        --install       { set mode install }
+        --partman-probe { set mode probe }
+        --              { set qemu_idx [expr {$i + 1}] }
         default   {
             if { $serial_log eq "" && $a ne "--" } { set serial_log $a }
         }
@@ -68,7 +76,7 @@ if { $mode eq "smoke" } {
     exit 0
 }
 
-# --- install mode -------------------------------------------------
+# --- install + partman-probe mode ----------------------------------
 wait_for_installer_kernel
 
 set timeout 1800
@@ -119,7 +127,38 @@ expect {
     timeout { puts "DIALOG_TIMEOUT: timezone"; exit 1 }
 }
 
-# 7. Partitioning: guided, entire disk, single partition
+# 7. Partitioning: manual probe, otherwise guided entire-disk flow
+if { $mode eq "probe" } {
+    # Manual method: letter-jump to Manual/Manuell (no other entry
+    # starts with m) and open the partman overview.
+    expect {
+        -re "Partition disks|Festplatten partitionieren|Partitionierungs" {
+            send "m\r"
+        }
+        timeout { puts "DIALOG_TIMEOUT: probe method select"; exit 1 }
+    }
+    set timeout 300
+    # Overview: select the disk line.
+    expect {
+        -re "SCSI|VirtIO|IDE|virtual disk|virtio|/dev/" { send "\r" }
+        timeout { puts "DIALOG_TIMEOUT: probe disk select"; exit 1 }
+    }
+    # On a fresh disk partman offers to create an empty partition table.
+    expect {
+        -re "empty partition table|leere Partitionstabelle" { send "\r" }
+        timeout { puts "DIALOG_TIMEOUT: probe empty partition table"; exit 1 }
+    }
+    # partman must come back to the overview — the reported "loop".
+    expect {
+        -re "SCSI|VirtIO|IDE|virtual disk|virtio|/dev/" {
+            puts "PARTMAN_PROBE_OK: manual selection round-trip completed"
+            send "\001x"
+            expect eof
+            exit 0
+        }
+        timeout { puts "PARTMAN_PROBE_FAILED: overview did not return after disk selection"; exit 1 }
+    }
+}
 expect {
     -re "Partition disks|Festplatten partitionieren|Partitionierungs" {
         send "\r"

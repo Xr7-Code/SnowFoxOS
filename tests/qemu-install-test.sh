@@ -8,11 +8,16 @@
 #    tests/qemu-install-test.sh --offline
 #    tests/qemu-install-test.sh --online
 #    tests/qemu-install-test.sh --offline --usb --iso <path> [--headless]
+#    tests/qemu-install-test.sh --partman-probe [--iso <path>]
 #
 #  --smoke    automated boot check only (SeaBIOS + OVMF, headless)
 #  --offline  full install without network (install.sh phases run
 #             from the local pool; iso-gpu defers to firstboot)
 #  --online   full install with user-mode networking
+#  --partman-probe  drive MANUAL partitioning (SeaBIOS + OVMF, headless):
+#             select the disk, create a partition table, verify the
+#             overview returns. Does NOT write changes to disk — a
+#             dedicated FRESH disk image is created for every run.
 #
 #  --usb      dd the ISO onto a raw disk image (exactly what a
 #             user's USB stick looks like after
@@ -47,7 +52,7 @@ FIRMWARE=""
 USB=false
 while (($#)); do
     case "$1" in
-        --smoke|--offline|--online) MODE="${1#--}" ;;
+        --smoke|--offline|--online|--partman-probe) MODE="${1#--}" ;;
         --usb) USB=true ;;
         --cdrom) USB=false ;;
         --iso) [[ -n "${2:-}" ]] || { echo "--iso needs a path" >&2; exit 1; }; ISO="$2"; shift ;;
@@ -58,7 +63,7 @@ while (($#)); do
     esac
     shift
 done
-[[ -n "$MODE" ]] || { echo "usage: $0 --smoke|--offline|--online [--usb] [--iso <path>] [--seabios|--ovmf]" >&2; exit 1; }
+[[ -n "$MODE" ]] || { echo "usage: $0 --smoke|--offline|--online|--partman-probe [--usb] [--iso <path>] [--seabios|--ovmf]" >&2; exit 1; }
 
 # Default ISO: newest build from iso-builder/output
 if [[ -z "$ISO" ]]; then
@@ -87,7 +92,14 @@ fi
 
 # --- disk (install modes) ---------------------------------------
 if [[ "$MODE" != "smoke" ]]; then
-    if [[ ! -f "$DISK_FILE" ]]; then
+    if [[ "$MODE" == "partman-probe" ]]; then
+        # The probe creates a partition table — it must always see a
+        # fresh, unpartitioned disk, so never reuse the cached image.
+        DISK_FILE="$WORK_DIR/snowfox-probe.qcow2"
+        rm -f "$DISK_FILE"
+        echo "→ creating fresh $DISK_SIZE probe disk…"
+        qemu-img create -f qcow2 "$DISK_FILE" "$DISK_SIZE" >/dev/null
+    elif [[ ! -f "$DISK_FILE" ]]; then
         echo "→ creating $DISK_SIZE qcow2 disk…"
         qemu-img create -f qcow2 "$DISK_FILE" "$DISK_SIZE"
     else
@@ -140,6 +152,29 @@ if $USB; then
     BOOT_MEDIA_ARGS=(-drive "file=$USB_FILE,format=raw,media=disk" -boot c)
 else
     BOOT_MEDIA_ARGS=(-cdrom "$ISO" -boot once=d)
+fi
+
+# --- partman probe: manual partitioning round-trip ----------------
+if [[ "$MODE" == "partman-probe" ]]; then
+    for fw in seabios ovmf; do
+        FW_ARGS=()
+        [[ "$fw" == "ovmf" ]] && { [[ -n "$OVMF" ]] || { echo "skip: no OVMF installed" >&2; continue; }; FW_ARGS=(-bios "$OVMF"); }
+        LOG_FW="$WORK_DIR/partman-probe-$fw.log"
+        echo "→ partman probe ($fw): manual partitioning round-trip on the serial console…"
+        if expect "$SCRIPT_DIR/expect-install.exp" \
+                --partman-probe "$LOG_FW" \
+                -- qemu-system-x86_64 -m 2048 -no-reboot -nographic \
+                    -drive "file=$DISK_FILE,format=qcow2,if=virtio" \
+                    -cdrom "$ISO" -boot once=d \
+                    "${FW_ARGS[@]}" "${KVM_ARGS[@]}"; then
+            echo "→ partman probe ($fw): OK"
+        else
+            echo "→ partman probe ($fw): FAILED — log: $LOG_FW" >&2
+            exit 1
+        fi
+    done
+    echo "=== partman probe passed ==="
+    exit 0
 fi
 
 # --- smoke: automated boot check ---------------------------------

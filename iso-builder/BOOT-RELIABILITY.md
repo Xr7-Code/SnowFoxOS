@@ -91,6 +91,16 @@ separate opt-in job (`tests/qemu-install-test.sh --offline --usb`); the
 verify boot tests only prove *reachability* of the installer, which is the
 real-hardware failure v2 fixes.
 
+Manual partitioning gets its own fast round-trip probe
+(`tests/qemu-install-test.sh --partman-probe`, SeaBIOS + OVMF, nightly
+plus opt-in via the workflow's `partman_probe` input): it selects
+"Manual" in partman, picks the disk, creates an empty partition table
+and asserts the partition overview comes back — the exact interaction
+users have reported as a "selection loop". Note that returning to the
+same overview after every selection is partman's normal UX; partitions
+are only created under "FREE SPACE", and nothing is written until
+"Finish partitioning and write changes to disk".
+
 ## Secure Boot
 
 The image's kernels/modules (XanMod, NVIDIA DKMS) are **unsigned**. The
