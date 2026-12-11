@@ -77,6 +77,11 @@ for step in "${ALL_STEPS[@]}"; do
         echo "--- skipping $step (--no-verify)"
         continue
     fi
+    # Tell step 00 that verification will not run, so it does not demand
+    # the qemu/expect/7z/OVMF stack on build-only hosts.
+    if $NO_VERIFY; then
+        export ISO_BUILDER_NO_VERIFY=1
+    fi
     echo ""
     echo "--- running $step"
     bash "$IB_SCRIPTS/$step"

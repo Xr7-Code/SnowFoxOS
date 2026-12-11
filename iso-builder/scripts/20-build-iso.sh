@@ -192,6 +192,11 @@ done <<< "$DEP11_PATHS"
 # --build-only runs: debian-cd image-trees (boot-x86 + our
 # DISC_END_HOOK) -> simple-cdd's boot-config patches -> extras to
 # /simple-cdd/ -> make image (the ONE xorriso master run).
+# Leftovers from a previously failed run must go first: the result
+# pickup below takes the first *.iso in images/ and would otherwise
+# grab a stale image.
+mkdir -p "$WORK/images"
+find "$WORK/images" -maxdepth 1 -name '*.iso' -type f -delete
 build-simple-cdd --conf "$CONF" --build-only --verbose
 
 # --- pick up the result -----------------------------------------

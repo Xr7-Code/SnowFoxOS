@@ -48,7 +48,8 @@ iso-builder/
 │                               # (BIOS isolinux menu AND GRUB/UEFI theme)
 ├── scripts/
 │   ├── lib.sh                  # shared paths, config load, ib_* helpers
-│   ├── 00-check-env.sh         # Debian 12 host, tools (incl. mtools/dosfstools),
+│   ├── setup-host.sh           # installs the build dependencies (apt, best-effort elsewhere)
+│   ├── 00-check-env.sh         # x86_64 host, tools (incl. mtools/dosfstools),
 │   │                           # OVMF, ≥25 GB, network, non-root, theme asset
 │   ├── 10-prepare-overlay.sh   # git archive HEAD → repo/, build-stamp, tar.gz
 │   ├── gen-package-list.sh     # lib/ arrays + apt-get install calls → packages.base.list
@@ -70,17 +71,33 @@ image. Nothing is duplicated.
 
 ## Build host
 
-Debian 12 (Bookworm), ~25 GB free disk (the first build downloads a
-partial mirror), network access, and:
+Full support: **Debian 12 (Bookworm)**, Debian 11/13 and current Ubuntu
+releases; ~25 GB free disk (the first build downloads a partial mirror),
+network access, **x86_64**. On any other host the reliable route is an
+x86_64 Debian 12 container or VM (the builder targets Debian 12 as the
+*image* regardless of the host release).
 
 ```bash
+bash iso-builder/scripts/setup-host.sh              # installs everything (apt; best-effort elsewhere)
+# or manually:
 sudo apt install simple-cdd xorriso rsync genisoimage reprepro \
     mtools dosfstools shellcheck qemu-system-x86 qemu-utils ovmf \
     expect p7zip-full curl git gnupg
 ```
 
 `build-simple-cdd` refuses to run as root — run the build as a regular
-user.
+user. A git checkout is preferred but **not required**: from a GitHub
+zip / release tarball (no `.git`), the overlay carries a copy of the
+working tree and the build-stamp records `commit=unknown`.
+
+Notes:
+
+- `--no-verify` builds without the qemu/OVMF/expect/p7zip stack —
+  `00-check-env.sh` only demands those tools when the ISO will actually
+  be verified (the same applies with `ISO_BUILDER_SKIP_BOOT_TESTS=1`
+  for qemu/expect/OVMF alone).
+- `shellcheck` and `qemu-img` are no longer hard build requirements
+  (no build step uses them; keep them installed for development).
 
 ## Usage
 
@@ -94,7 +111,8 @@ Environment overrides:
 
 - `ISO_BUILDER_OUTPUT_DIR` — build/output directory (default `iso-builder/output`).
   The partial mirror needs ~25 GB, so point this elsewhere on small filesystems.
-- `ISO_BUILDER_ALLOW_HOST=1` — skip the Debian 12 host check (CI runners).
+- `ISO_BUILDER_ALLOW_HOST=1` — legacy no-op: non-Debian-12 hosts are only
+  warned about now (the image is Debian 12 regardless of the host release).
 - `ISO_BUILDER_SKIP_BOOT_TESTS=1` — skip the USB boot tests in
   `30-verify-iso.sh` (size, boot-structure, content and pool gates still run).
 - `ISO_BUILDER_BOOT_TIMEOUT` — seconds the USB boot tests wait for the

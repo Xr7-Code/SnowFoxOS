@@ -17,7 +17,7 @@ set -euo pipefail
 # shellcheck disable=SC1091  # lib.sh path is resolved at runtime
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
-ib_require_cmds git tar gzip
+ib_require_cmds tar gzip
 
 mkdir -p "$IB_OVERLAY_DIR"
 ib_assemble_overlay_dir
@@ -27,8 +27,31 @@ TARBALL="$IB_OVERLAY_DIR/snowfox-overlay.tar.gz"
 
 # --- build-stamp: commit, date, ISO version, browser policy ---
 VERSION="$(ib_iso_version)"
-COMMIT="$(git -C "$REPO_ROOT" rev-parse HEAD)"
 BUILD_DATE="$(date -Iseconds)"
+
+# --- pristine repo snapshot -----------------------------------
+# Preferred: a git checkout (pristine `git archive HEAD` snapshot).
+# Fallback: a plain source tree (GitHub zip / release tarball without
+# .git) — copy the working tree instead so the builder also works
+# there. Build-local and VCS directories are excluded either way.
+REPO_EXCLUDES=(--exclude=./.git --exclude=./iso-builder/output
+    --exclude=./iso-builder/overlay --exclude=./iso-builder/profiles
+    --exclude=./iso-builder/cache)
+if git -C "$REPO_ROOT" rev-parse HEAD >/dev/null 2>&1; then
+    COMMIT="$(git -C "$REPO_ROOT" rev-parse HEAD)"
+    rm -rf "$OVERLAY_CONTENT/repo"
+    mkdir -p "$OVERLAY_CONTENT/repo"
+    git -C "$REPO_ROOT" archive HEAD | tar -x -C "$OVERLAY_CONTENT/repo"
+    ib_ok "repo snapshot: $(find "$OVERLAY_CONTENT/repo" -type f | wc -l) files from $COMMIT (git archive)"
+else
+    COMMIT="unknown"
+    rm -rf "$OVERLAY_CONTENT/repo"
+    mkdir -p "$OVERLAY_CONTENT/repo"
+    # Working-tree copy: uncommitted changes ship verbatim (the same
+    # content a zip download carries). Sort the excludes for tar portability.
+    tar -C "$REPO_ROOT" "${REPO_EXCLUDES[@]}" -cf - . | tar -x -C "$OVERLAY_CONTENT/repo"
+    ib_warn "not a git checkout — repo snapshot is a copy of the working tree ($(find "$OVERLAY_CONTENT/repo" -type f | wc -l) files, commit unknown)"
+fi
 
 {
     echo "commit=$COMMIT"
@@ -36,12 +59,6 @@ BUILD_DATE="$(date -Iseconds)"
     echo "version=$VERSION"
     echo "browser=$FIRSTBOOT_INSTALL_BROWSER"
 } > "$OVERLAY_CONTENT/build-stamp"
-
-# --- pristine repo snapshot -----------------------------------
-rm -rf "$OVERLAY_CONTENT/repo"
-mkdir -p "$OVERLAY_CONTENT/repo"
-git -C "$REPO_ROOT" archive HEAD | tar -x -C "$OVERLAY_CONTENT/repo"
-echo "repo snapshot: $(find "$OVERLAY_CONTENT/repo" -type f | wc -l) files from $COMMIT"
 
 # --- sanity: the overlay scripts the late_command needs -------
 for f in late.sh 10-apt-policy.sh 20-base.sh 30-gpu.sh 40-firstboot.sh firstboot/firstboot.sh; do
