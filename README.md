@@ -349,7 +349,7 @@ including WLAN, username, passwords).
 
 1. **Download** the ISO from the
    [GitHub releases](https://github.com/Xr7-Code/SnowFoxOS/releases)
-   (asset `snowfoxos-<version>-bookworm-amd64.iso`, ~1 GB) together with
+   (asset `snowfoxos-<version>-amd64.iso`, ~1 GB) together with
    `SHA256SUMS`.
 2. **Verify the checksum:**
 

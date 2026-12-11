@@ -210,6 +210,13 @@ QEMU_ARGS=(
     "${FIRMWARE_ARGS[@]}"
     "${KVM_ARGS[@]}"
 )
+# Headless (CI): no display at all. Without this, QEMU on a machine
+# without a GUI stack falls back to VNC and the serial console is NOT
+# attached to stdio — expect sees nothing and the run dies with
+# BOOT_TIMEOUT ("module ui-ui-gtk not found / VNC server running").
+if [[ "${HEADLESS:-0}" == "1" ]]; then
+    QEMU_ARGS+=(-no-reboot -nographic)
+fi
 
 if [[ "${HEADLESS:-0}" == "1" ]]; then
     echo "→ HEADLESS: d-i driven by expect over the serial console…"

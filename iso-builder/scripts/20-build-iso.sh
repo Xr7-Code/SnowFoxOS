@@ -203,7 +203,9 @@ build-simple-cdd --conf "$CONF" --build-only --verbose
 ISO_BUILT="$(find "$WORK/images" -maxdepth 1 -name '*.iso' -type f | head -n1)"
 [[ -n "$ISO_BUILT" ]] || ib_die "build-simple-cdd finished but no ISO found in $WORK/images"
 
-ISO_FINAL="$IB_OUTPUT_DIR/snowfoxos-${VERSION}-${DIST}-${ARCH}.iso"
+# File name carries SnowFoxOS branding only — no Debian release name
+# or codename (the target dist is an internal build detail).
+ISO_FINAL="$IB_OUTPUT_DIR/snowfoxos-${VERSION}-${ARCH}.iso"
 mv -f "$ISO_BUILT" "$ISO_FINAL"
 
 # --- measurements (size budget, pool, package count) -------------

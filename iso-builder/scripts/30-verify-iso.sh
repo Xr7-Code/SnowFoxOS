@@ -170,6 +170,17 @@ for f in simple-cdd/snowfox-overlay.tar.gz simple-cdd/snowfox.preseed; do
 done
 ib_ok "overlay tarball and preseed present under /simple-cdd/"
 
+# Branding gate: the shipped media must carry SnowFoxOS only — no
+# Debian release name, version or codename on /.disk/info.
+(7z x -y -o"$TMP/extract" "$ISO" .disk/info >/dev/null) \
+    || ib_die "cannot extract .disk/info from the ISO"
+grep -q '^SnowFoxOS' "$TMP/extract/disk/info" \
+    || ib_die "/.disk/info does not start with SnowFoxOS ('$(head -c 120 "$TMP/extract/disk/info")')"
+if grep -Eiq 'Debian|bookworm|trixie|bullseye' "$TMP/extract/disk/info"; then
+    ib_die "/.disk/info still carries Debian branding: '$(head -c 120 "$TMP/extract/disk/info")'"
+fi
+ib_ok "branding: /.disk/info is SnowFoxOS-only (no Debian name/version)"
+
 grep -Eq '^(boot/grub|isolinux)/' "$TMP/files.txt" \
     || ib_die "no GRUB/isolinux boot configuration found on the image"
 ib_ok "boot configuration present"

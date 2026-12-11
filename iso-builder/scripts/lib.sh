@@ -123,12 +123,15 @@ ib_volid() {
 
 # /.disk/info on the image (also feeds the boot-menu titles: debian-cd
 # derives the top-level menu title distro name from DISKINFO's first word).
+# Deliberately NO Debian release name/number: the shipped image carries
+# SnowFoxOS branding only (the installer underneath is stock Debian d-i,
+# but that must not show on the media).
 ib_diskinfo() {
     if [[ -n "$DISKINFO" ]]; then
         printf '%s\n' "$DISKINFO"
         return 0
     fi
-    printf 'SnowFoxOS %s amd64 installer - Debian 12 %s' "$(ib_iso_version)" "$DIST"
+    printf 'SnowFoxOS %s amd64 installer' "$(ib_iso_version)"
 }
 
 # MAX_ISO_GB may be fractional (1.3): compute the byte budget with awk,
