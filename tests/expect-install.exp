@@ -55,6 +55,9 @@ if { $mode eq "" || $qemu_idx == 0 } {
 }
 
 log_file -noappend $serial_log
+# d-i redraws its dialogs heavily; the default 2000-byte match buffer
+# can scroll the dialog text out before expect matches it.
+match_max 100000
 spawn {*}[lrange $argv $qemu_idx end]
 
 # --- boot phase (shared) -----------------------------------------
@@ -84,20 +87,24 @@ wait_for_installer_kernel
 
 set timeout 1800
 
-# 1. Language: the serial list only has "C" and "English" — letter-jump
-#    to English ("E") and activate it.
+# 1. Everything up to the user account. With the direct boot (HEADLESS)
+#    the language/country/keyboard/network questions are preseeded away
+#    via kernel params — the block tolerates their absence. Keystrokes
+#    are paced (sleep) because input sent while a dialog is still
+#    drawing is silently lost.
+#    - Language: the serial list only offers "C" and "English"; Down
+#      selects English from C and is a no-op if English is already
+#      highlighted (letter-jumps are not reliable in newt listboxes).
+#    - Root password comes BEFORE the user account (passwd/root-login
+#      is preseeded true).
 expect {
-    -re "Select a language|Sprache w" { send "e\r" }
-    timeout { puts "DIALOG_TIMEOUT: language"; exit 1 }
-}
-
-# 2. Country + keyboard + network failures: acknowledge every
-#    intermediate dialog (defaults are fine for the test) until the
-#    user "full name" dialog appears. --offline runs with NO network
-#    interface at all, so netcfg shows failure dialogs the preseed
-#    deliberately leaves interactive — continue without a network
-#    (the pool install is exactly what this mode tests).
-expect {
+    -re "Select a language|Sprache w" {
+        sleep 3
+        send "\033\[B"
+        sleep 1
+        send "\r"
+        exp_continue
+    }
     -re "(?i)country|territory|Land" { send "\r"; exp_continue }
     -re "(?i)keymap|keyboard|Tastatur" { send "\r"; exp_continue }
     -re "(?i)network autoconfiguration failed|no network interfaces detected" {
@@ -106,26 +113,27 @@ expect {
     -re "(?i)continue with(out)? the installation without a network|ohne (ein )?netzwerk" {
         send "\r"; exp_continue
     }
-    # passwd/root-login is preseeded true: d-i asks the root password
-    # (twice) BEFORE the user account dialogs.
     -re "(?i)root password|root-passwort" { send "test1234\r"; exp_continue }
     -re "(?i)full name|Vollst.ndigen Namen| echten Namen" { send "snowfox\r" }
-    timeout { puts "DIALOG_TIMEOUT: country/keyboard/network/root"; exit 1 }
+    timeout { puts "DIALOG_TIMEOUT: language/country/keyboard/network/root"; exit 1 }
 }
+puts "STEP_OK: user full name answered"
 
 # 3. User account: never preseeded (public ISO)
 expect {
-    -re "(?i)username|Benutzername" { send "snowfox\r" }
+    -re "(?i)username|Benutzername" { sleep 1; send "snowfox\r" }
     timeout { puts "DIALOG_TIMEOUT: username"; exit 1 }
 }
+puts "STEP_OK: username answered"
 expect {
-    -re "(?i)password|Passwort" { send "test1234\r" }
+    -re "(?i)password|Passwort" { sleep 1; send "test1234\r" }
     timeout { puts "DIALOG_TIMEOUT: password"; exit 1 }
 }
 expect {
-    -re "(?i)password|Passwort" { send "test1234\r" }
+    -re "(?i)password|Passwort" { sleep 1; send "test1234\r" }
     timeout { puts "DIALOG_TIMEOUT: password repeat"; exit 1 }
 }
+puts "STEP_OK: user password answered"
 
 # 6. Clock: NTP enabled (preseeded), timezone follows the country.
 expect {

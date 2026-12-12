@@ -219,9 +219,28 @@ if [[ "${HEADLESS:-0}" == "1" ]]; then
 fi
 
 if [[ "${HEADLESS:-0}" == "1" ]]; then
+    # Direct boot: extract the installer kernel+initrd from the ISO and
+    # load them via -kernel/-initrd. This lets us preseed locale/keymap/
+    # network via kernel params (the serial language list only offers
+    # C/English, and keystrokes arriving while a dialog is still drawing
+    # get lost — both made the interactive language step unreliable).
+    # The dd-written stick stays attached as a disk: d-i finds the media
+    # (pool + overlay) on it exactly like a real install. The isolinux/
+    # GRUB boot paths themselves are proven by the verify step's USB
+    # boot tests.
+    echo "→ HEADLESS: extracting installer kernel/initrd for direct boot…"
+    EXTRACT="$WORK_DIR/direct-boot"
+    rm -rf "$EXTRACT"
+    mkdir -p "$EXTRACT"
+    (7z x -y -o"$EXTRACT" "$ISO" install.amd/vmlinuz install.amd/initrd.gz >/dev/null) \
+        || { echo "cannot extract install.amd/{vmlinuz,initrd.gz} from $ISO" >&2; exit 1; }
     echo "→ HEADLESS: d-i driven by expect over the serial console…"
     INSTALL_RC=0
-    expect "$SCRIPT_DIR/expect-install.exp" --install "$LOG" -- "${QEMU_ARGS[@]}" || INSTALL_RC=$?
+    expect "$SCRIPT_DIR/expect-install.exp" --install "$LOG" -- "${QEMU_ARGS[@]}" \
+        -kernel "$EXTRACT/install.amd/vmlinuz" \
+        -initrd "$EXTRACT/install.amd/initrd.gz" \
+        -append "preseed/file=/cdrom/simple-cdd/default.preseed simple-cdd/profiles=snowfox nomodeset debian-installer/locale=en_US console-keymaps-at/keymap=us netcfg/enable=false console=ttyS0,115200" \
+        || INSTALL_RC=$?
 else
     echo "→ starting QEMU window (Ctrl+A X to quit); drive d-i manually:"
     echo "    language de · keyboard de · user snowfox · password test1234 ·"
