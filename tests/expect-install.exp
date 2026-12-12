@@ -12,11 +12,14 @@
 #             the serial console (SERIAL_CONSOLE=true required).
 #  --install: drive debian-installer over the serial console and
 #             answer the questions that are intentionally NOT
-#             preseeded: language de, keyboard de, user snowfox,
+#             preseeded: language English, user snowfox,
 #             password test1234, guided partitioning.
-#             Time zone follows d-i's country default (Europe/Berlin);
-#             adjust the country step below if Europe/Vienna is
-#             required for a test run.
+#             IMPORTANT: on a SERIAL console d-i's language list only
+#             offers "C" and "English" (localechooser restricts the
+#             list on serial terminals; on VGA/real hardware the full
+#             list incl. German is shown and stays interactive). The
+#             headless test therefore selects English; country and
+#             keyboard accept d-i's defaults.
 #  --partman-probe: drive d-i into MANUAL partitioning, select the
 #             disk, create a new empty partition table and verify
 #             partman returns to the partition overview (the exact
@@ -81,49 +84,52 @@ wait_for_installer_kernel
 
 set timeout 1800
 
-# 1. Language: jump to "German" (listbox char search), confirm
+# 1. Language: the serial list only has "C" and "English" — letter-jump
+#    to English ("E") and activate it.
 expect {
-    -re "Select a language|Sprache w" { send "g\r" }
+    -re "Select a language|Sprache w" { send "e\r" }
     timeout { puts "DIALOG_TIMEOUT: language"; exit 1 }
 }
 
-# 2. Country/location: accept the suggested default (Germany)
+# 2. Country + keyboard + network failures: acknowledge every
+#    intermediate dialog (defaults are fine for the test) until the
+#    user "full name" dialog appears. --offline runs with NO network
+#    interface at all, so netcfg shows failure dialogs the preseed
+#    deliberately leaves interactive — continue without a network
+#    (the pool install is exactly what this mode tests).
 expect {
-    -re "country|Land" { send "\r" }
-    timeout { puts "DIALOG_TIMEOUT: country"; exit 1 }
+    -re "(?i)country|territory|Land" { send "\r"; exp_continue }
+    -re "(?i)keymap|keyboard|Tastatur" { send "\r"; exp_continue }
+    -re "(?i)network autoconfiguration failed|no network interfaces detected" {
+        send "\r"; exp_continue
+    }
+    -re "(?i)continue with(out)? the installation without a network|ohne (ein )?netzwerk" {
+        send "\r"; exp_continue
+    }
+    # passwd/root-login is preseeded true: d-i asks the root password
+    # (twice) BEFORE the user account dialogs.
+    -re "(?i)root password|root-passwort" { send "test1234\r"; exp_continue }
+    -re "(?i)full name|Vollst.ndigen Namen| echten Namen" { send "snowfox\r" }
+    timeout { puts "DIALOG_TIMEOUT: country/keyboard/network/root"; exit 1 }
 }
 
-# 3. Keyboard: German layout is the default — confirm twice
-#    (model + layout)
+# 3. User account: never preseeded (public ISO)
 expect {
-    -re "keyboard|Tastatur" { send "\r"; exp_continue }
-    -re "Configure the keyboard|Tastatur konfigurieren" { send "\r" }
-    timeout { puts "DIALOG_TIMEOUT: keyboard"; exit 1 }
-}
-
-# 4. Network: DHCP runs automatically; hostname/domain are preseeded.
-
-# 5. User account: never preseeded (public ISO)
-expect {
-    -re "full name|Vollst.ndigen Namen| echten Namen" { send "snowfox\r" }
-    timeout { puts "DIALOG_TIMEOUT: user full name"; exit 1 }
-}
-expect {
-    -re "username|Benutzername" { send "snowfox\r" }
+    -re "(?i)username|Benutzername" { send "snowfox\r" }
     timeout { puts "DIALOG_TIMEOUT: username"; exit 1 }
 }
 expect {
-    -re "password|Passwort" { send "test1234\r" }
+    -re "(?i)password|Passwort" { send "test1234\r" }
     timeout { puts "DIALOG_TIMEOUT: password"; exit 1 }
 }
 expect {
-    -re "password|Passwort" { send "test1234\r" }
+    -re "(?i)password|Passwort" { send "test1234\r" }
     timeout { puts "DIALOG_TIMEOUT: password repeat"; exit 1 }
 }
 
 # 6. Clock: NTP enabled (preseeded), timezone follows the country.
 expect {
-    -re "time zone|Zeitzone" { send "\r" }
+    -re "(?i)time zone|timezone|Zeitzone" { send "\r" }
     timeout { puts "DIALOG_TIMEOUT: timezone"; exit 1 }
 }
 
@@ -186,7 +192,7 @@ expect {
 }
 # write changes: the default button is "No" — move left to "Yes"
 expect {
-    -re "write the changes|nderungen schreiben|write changes" {
+    -re "(?i)write (the )?changes|nderungen schreiben" {
         send "\033\[D\r"
     }
     timeout { puts "DIALOG_TIMEOUT: write changes"; exit 1 }
