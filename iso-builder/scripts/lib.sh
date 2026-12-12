@@ -63,7 +63,12 @@ MAX_ISO_GB="${MAX_ISO_GB:-1.3}"
 BRANDING="${BRANDING:-true}"
 FIRSTBOOT_INSTALL_BROWSER="${_ENV_FIRSTBOOT_BROWSER:-${FIRSTBOOT_INSTALL_BROWSER:-none}}"
 GPG_KEY="${GPG_KEY:-}"
-# ISO metadata, applied PRE-ASSEMBLY by debian-cd (start_new_disc):
+# ISO metadata, applied PRE-ASSEMBLY by the DISC_END_HOOK (disc-end-hook.sh,
+# section 4b): debian-cd's start_new_disc unconditionally overwrites
+# DISKINFO/VOLID with Debian defaults, so the hook rewrites
+#   /.disk/info, README.diskdefines, $TDIR/$CODENAME/$DISKNUM.diskinfo
+# and $TDIR/$CODENAME/$DISKNUM.volid (read by make_image for -A/-V)
+# before xorriso assembles the image.
 #   DISKINFO -> /.disk/info on the image and the boot-menu titles
 #   VOLID    -> the ISO9660 volume id (max 32 chars)
 # Empty = derived from the repo VERSION file below.

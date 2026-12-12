@@ -27,8 +27,9 @@
 #      simple-cdd's debian-cd build tool; GRUB gets `set timeout=N/10`.
 #    - SPLASHPNG (documented simple-cdd.conf option) makes boot-x86
 #      install our BIOS menu splash.
-#    - DISKINFO/VOLID are consumed by debian-cd start_new_disc and
-#      become /.disk/info and the ISO volume id — no post-build patch.
+#    - DISKINFO/VOLID: start_new_disc overwrites them unconditionally
+#      with Debian defaults, so the DISC_END_HOOK rewrites /.disk/info
+#      and the volid file make_image reads — no post-build patch.
 #    - DISC_END_HOOK (debian-cd hook, run by make_disc_trees.pl after
 #      the tree is complete and BEFORE make_image/xorriso) performs all
 #      remaining branding on the TREE; see scripts/disc-end-hook.sh.
@@ -111,6 +112,10 @@ CONF="$PROFILES/simple-cdd.conf"
     # No locale/keyboard here: simple-cdd would turn them into
     # debian-installer/locale and keymap boot params, which preseed
     # (and thereby skip) the standard d-i localization questions.
+    # ISO branding: DISKINFO/VOLID reach debian-cd via the conf, but
+    # start_new_disc overwrites them with Debian defaults — the disc-end
+    # hook rewrites the image metadata (/.disk/info, volid) afterwards,
+    # before xorriso (see disc-end-hook.sh section 4b).
     echo "DISKTYPE=\"$DISKTYPE\""
     echo "DISKINFO=\"$DISKINFO_FINAL\""
     echo "VOLID=\"$VOLID_FINAL\""

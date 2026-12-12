@@ -287,6 +287,39 @@ if grep -rnI 'Debian' "$ISO_DIR" >/dev/null 2>&1; then
     ib_die "disc-end hook: BIOS boot menu still contains Debian branding"
 fi
 
+# --- 4b. Disk metadata: /.disk/info + volume id ------------------
+# debian-cd's start_new_disc UNCONDITIONALLY overwrites DISKINFO and
+# VOLID with Debian defaults ("Debian GNU/Linux 12 "Bookworm" - ..."),
+# so the values from the simple-cdd conf never reach the image.
+# make_image (the one xorriso run) reads the final metadata from
+#   $TDIR/$CODENAME/$DISKNUM.volid   -> xorriso -V
+#   $TDIR/$CODENAME/$DISKNUM.diskinfo -> xorriso -A
+# AFTER this hook runs — so this is the one place to apply the
+# SnowFoxOS metadata without touching the finished ISO. The copies
+# already on the tree (.disk/info, README.diskdefines) are fixed here
+# too; tree files still listed in md5sum.txt get refreshed.
+DISKINFO_FINAL="$(ib_diskinfo)"
+VOLID_FINAL="$(ib_volid)"
+BDIR="$TDIR/$CODENAME"
+DC_DATE="$(cat "$BDIR/DATE" 2>/dev/null || true)"
+
+printf '%s' "$DISKINFO_FINAL" > "$CDDIR/.disk/info"
+printf '%s (%s)' "$DISKINFO_FINAL" "${DC_DATE:-$(date -u +%Y%m%d)}" > "$BDIR/$DISKNUM.diskinfo"
+printf '%s' "$VOLID_FINAL" > "$BDIR/$DISKNUM.volid"
+if [[ -f "$CDDIR/README.diskdefines" ]]; then
+    sed -i -E "s|^#define DISKNAME .*|#define DISKNAME  $DISKINFO_FINAL|" "$CDDIR/README.diskdefines"
+fi
+md5_refresh ".disk/info"
+[[ -f "$CDDIR/README.diskdefines" ]] && md5_refresh "README.diskdefines"
+
+grep -q '^SnowFoxOS' "$CDDIR/.disk/info" \
+    || ib_die "disc-end hook: .disk/info does not carry SnowFoxOS branding ('$(head -c 120 "$CDDIR/.disk/info")')"
+grep -Eiq 'Debian|bookworm|trixie|bullseye' "$CDDIR/.disk/info" \
+    && ib_die "disc-end hook: .disk/info still carries Debian branding"
+[[ "$(cat "$BDIR/$DISKNUM.volid")" == "$VOLID_FINAL" ]] \
+    || ib_die "disc-end hook: volid override failed ('$BDIR/$DISKNUM.volid')"
+ib_ok "disc-end hook: disk metadata = '$DISKINFO_FINAL' / volid '$VOLID_FINAL'"
+
 # --- 5. GRUB menu (UEFI) ----------------------------------------
 # Graphical install: parse_isolinux already generated the menuentries
 # from the isolinux cfgs (including the gtk label) — delete the block.
