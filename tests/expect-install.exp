@@ -204,12 +204,39 @@ expect {
     -re "Finish partitioning|Partitionierung beenden" { send "\r" }
     timeout { puts "DIALOG_TIMEOUT: finish partitioning"; exit 1 }
 }
-# write changes: the default button is "No" — move left to "Yes"
+# write changes confirm: the default button is "No" — move left to "Yes".
+# Match ONLY text unique to this dialog. The button on the previous
+# screen reads "Finish partitioning and write changes to disk"; a
+# generic "write ... changes" pattern matched that stale tail still
+# sitting in expect's buffer and fired BEFORE this dialog existed
+# (CI: confirm left unanswered, install hung). Keys are paced because
+# input sent while a dialog is drawing is silently lost. If the dialog
+# re-draws afterwards, the confirm did not take — retry Left+Enter.
+set timeout 300
+set wc_tries 0
 expect {
-    -re "(?i)write (the )?changes|nderungen schreiben" {
-        send "\033\[D\r"
+    -re "(?i)if you continue|changes listed below|partition tables of the following|write the changes to disks\\?" {
+        incr wc_tries
+        if { $wc_tries > 3 } {
+            puts "DIALOG_TIMEOUT: write changes after 3 attempts"
+            exit 1
+        }
+        puts "WRITE_CHANGES: attempt $wc_tries — Left, Enter"
+        sleep 2
+        send "\033\[D"
+        sleep 1
+        send "\r"
+        set timeout 120
+        exp_continue
     }
-    timeout { puts "DIALOG_TIMEOUT: write changes"; exit 1 }
+    timeout {
+        if { $wc_tries > 0 } {
+            puts "STEP_OK: write changes confirmed"
+        } else {
+            puts "DIALOG_TIMEOUT: write changes dialog never appeared"
+            exit 1
+        }
+    }
 }
 
 # 8. Package mirrors / tasksel stay silent via preseed; the late
@@ -230,6 +257,15 @@ expect {
     }
     -re "(?i)install the grub boot loader|master boot record" {
         send "\r"; exp_continue
+    }
+    # safety net: an unanswered partitioning confirm (e.g. after a
+    # desync) must be answered instead of hanging for the full timeout
+    -re "(?i)if you continue|changes listed below|write the changes to disks\\?" {
+        sleep 2
+        send "\033\[D"
+        sleep 1
+        send "\r"
+        exp_continue
     }
     eof {
         puts "INSTALL_OK"
