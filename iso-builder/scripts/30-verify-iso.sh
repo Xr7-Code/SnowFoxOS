@@ -174,10 +174,16 @@ ib_ok "overlay tarball and preseed present under /simple-cdd/"
 # Debian release name, version or codename on /.disk/info.
 (7z x -y -o"$TMP/extract" "$ISO" .disk/info >/dev/null) \
     || ib_die "cannot extract .disk/info from the ISO"
-grep -q '^SnowFoxOS' "$TMP/extract/disk/info" \
-    || ib_die "/.disk/info does not start with SnowFoxOS ('$(head -c 120 "$TMP/extract/disk/info")')"
-if grep -Eiq 'Debian|bookworm|trixie|bullseye' "$TMP/extract/disk/info"; then
-    ib_die "/.disk/info still carries Debian branding: '$(head -c 120 "$TMP/extract/disk/info")'"
+# 7z recreates the dotted directory verbatim: extract/.disk/info
+DISK_INFO_FILE="$TMP/extract/.disk/info"
+[[ -f "$DISK_INFO_FILE" ]] \
+    || DISK_INFO_FILE="$(find "$TMP/extract" -path '*.disk*' -name info -type f -print -quit)"
+[[ -n "$DISK_INFO_FILE" && -f "$DISK_INFO_FILE" ]] \
+    || ib_die ".disk/info was not extracted from the ISO (unexpected 7z layout)"
+grep -q '^SnowFoxOS' "$DISK_INFO_FILE" \
+    || ib_die "/.disk/info does not start with SnowFoxOS ('$(head -c 120 "$DISK_INFO_FILE")')"
+if grep -Eiq 'Debian|bookworm|trixie|bullseye' "$DISK_INFO_FILE"; then
+    ib_die "/.disk/info still carries Debian branding: '$(head -c 120 "$DISK_INFO_FILE")'"
 fi
 ib_ok "branding: /.disk/info is SnowFoxOS-only (no Debian name/version)"
 
