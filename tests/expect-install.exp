@@ -113,6 +113,12 @@ expect {
     -re "(?i)continue with(out)? the installation without a network|ohne (ein )?netzwerk" {
         send "\r"; exp_continue
     }
+    # ethdetect runs in the hardware-detection chain even with
+    # netcfg/enable=false: with -nic none it asks for the Ethernet
+    # driver — accept the default ("no ethernet card") and continue.
+    -re "(?i)no ethernet card was detected|driver needed by your ethernet card|ethernet card" {
+        send "\r"; exp_continue
+    }
     -re "(?i)root password|root-passwort" { send "test1234\r"; exp_continue }
     -re "(?i)full name|Vollst.ndigen Namen| echten Namen" { send "snowfox\r" }
     timeout { puts "DIALOG_TIMEOUT: language/country/keyboard/network/root"; exit 1 }
@@ -154,7 +160,7 @@ if { $mode eq "probe" } {
     set timeout 300
     # Overview: select the disk line.
     expect {
-        -re "SCSI|VirtIO|IDE|virtual disk|virtio|/dev/" { send "\r" }
+        -re "(?i)SCSI|VirtIO|IDE|virtual disk|virtio|/dev/" { send "\r" }
         timeout { puts "DIALOG_TIMEOUT: probe disk select"; exit 1 }
     }
     # On a fresh disk partman offers to create an empty partition table.
@@ -164,7 +170,7 @@ if { $mode eq "probe" } {
     }
     # partman must come back to the overview — the reported "loop".
     expect {
-        -re "SCSI|VirtIO|IDE|virtual disk|virtio|/dev/" {
+        -re "(?i)SCSI|VirtIO|IDE|virtual disk|virtio|/dev/" {
             puts "PARTMAN_PROBE_OK: manual selection round-trip completed"
             send "\001x"
             expect eof
@@ -185,7 +191,7 @@ expect {
 }
 # select the (only) disk
 expect {
-    -re "SCSI|VirtIO|IDE|virtual disk|virtio|/dev/" { send "\r" }
+    -re "(?i)SCSI|VirtIO|IDE|virtual disk|virtio|/dev/" { send "\r" }
     timeout { puts "DIALOG_TIMEOUT: disk select"; exit 1 }
 }
 # all files in one partition
@@ -211,11 +217,19 @@ expect {
 
 # 9. Wait for the finish dialog, confirm the reboot, expect exit
 #    (qemu runs with -no-reboot, so it terminates after the reboot).
+#    Late-stage dialogs that are EXPECTED offline are acknowledged:
+#    apt-setup mirror/security failures and the GRUB loader question.
 set timeout 3600
 expect {
     -re "Installation complete|Installation abgeschlossen|Finish the installation|Installation abschlie.en" {
         send "\r"
         exp_continue
+    }
+    -re "(?i)failed to access|cannot (access|reach)|security update|continue without.*(mirror|network)" {
+        send "\r"; exp_continue
+    }
+    -re "(?i)install the grub boot loader|master boot record" {
+        send "\r"; exp_continue
     }
     eof {
         puts "INSTALL_OK"
