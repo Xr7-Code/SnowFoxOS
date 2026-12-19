@@ -64,11 +64,7 @@ if awk '$2=="/" && $4 !~ /(^|,)noatime(,|$)/ {exit 1}' /etc/fstab; then
 fi
 sed -i -E 's/(,noatime)+/,noatime/g' /etc/fstab
 
-ufw --force reset  >/dev/null 2>&1 || true
-ufw default deny incoming  2>/dev/null || true
-ufw default allow outgoing 2>/dev/null || true
-ufw --force enable         2>/dev/null || true
-success "ufw enabled"
+snowfox_enable_ufw || true
 
 if [[ -f /etc/network/interfaces ]]; then
     cp -n /etc/network/interfaces /etc/network/interfaces.snowfox-bak 2>/dev/null || true
@@ -144,12 +140,7 @@ if systemctl is-enabled ssh &>/dev/null 2>&1; then
     info "SSH disabled"
 fi
 
-if command -v ufw &>/dev/null; then
-    ufw delete allow 22/tcp 2>/dev/null || true
-    ufw delete allow ssh    2>/dev/null || true
-    ufw --force enable      2>/dev/null || true
-    success "UFW: SSH rule removed"
-fi
+snowfox_enable_ufw || true
 
 apt-get install -y rfkill 2>/dev/null || true
 

@@ -6,6 +6,7 @@
 
 source "$SCRIPT_DIR/lib/utils.sh"
 source "$SCRIPT_DIR/lib/checksums.sh"
+source "$SCRIPT_DIR/lib/assets.sh"
 
 info "Installing for: ${BOLD}$TARGET_USER${RESET}"
 sleep 1
@@ -140,30 +141,7 @@ fi
 success "System updated"
 
 info "Installing fastfetch (verified)..."
-
-_fetch_verified() {
-    local url="$1" dest="$2" expected="$3" name="$4"
-    local tmp
-    tmp=$(mktemp) || error "mktemp failed"
-    if ! curl -fsSL --proto '=https' --tlsv1.2 --max-time 120 "$url" -o "$tmp"; then
-        rm -f "$tmp"; warn "Download failed: $url — skipping $name"; return 1
-    fi
-    _verify_checksum "$tmp" "$expected" "$name" || { rm -f "$tmp"; return 1; }
-    mv "$tmp" "$dest"; chmod 0644 "$dest"
-}
-
-if [[ "${SNOWFOX_PHASE:-full}" != "full" && "${SNOWFOX_NETWORK:-online}" == "offline" ]]; then
-    info "ISO offline: skipping optional fastfetch download"
-else
-    FASTFETCH_DEB_URL="https://github.com/fastfetch-cli/fastfetch/releases/download/${FASTFETCH_VERSION}/fastfetch-linux-amd64.deb"
-    if _fetch_verified "$FASTFETCH_DEB_URL" /tmp/fastfetch.deb \
-            "$CHECKSUM_FASTFETCH" "fastfetch"; then
-        dpkg -i /tmp/fastfetch.deb 2>/dev/null \
-            && success "fastfetch installed" \
-            || warn "fastfetch .deb failed to install — install manually"
-        rm -f /tmp/fastfetch.deb
-    fi
-fi
+install_fastfetch
 
 mkdir -p /etc/X11
 cat > /etc/X11/Xwrapper.config <<'EOF'

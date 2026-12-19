@@ -1,13 +1,22 @@
 [Unit]
-Description=SnowFoxOS first-boot completion (GPU/drivers retry)
+Description=SnowFoxOS first-boot setup (progress on tty1)
 Wants=network-online.target
-After=network-online.target
+After=network-online.target systemd-user-sessions.service
+# Own tty1 until setup is done: the login prompt appears afterwards.
+Before=getty@tty1.service
+ConditionPathExists=/opt/snowfox-src
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/lib/snowfox-installer/firstboot.sh
 RemainAfterExit=yes
+ExecStart=/usr/local/lib/snowfox-installer/firstboot.sh
+TimeoutStartSec=infinity
+StandardInput=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
 StandardOutput=journal
+StandardError=journal
 
 [Install]
 WantedBy=multi-user.target

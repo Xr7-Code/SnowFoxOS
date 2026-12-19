@@ -17,7 +17,7 @@ set -euo pipefail
 # shellcheck disable=SC1091  # lib.sh path is resolved at runtime
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 
-ib_require_cmds tar gzip
+ib_require_cmds tar gzip curl sha256sum
 
 mkdir -p "$IB_OVERLAY_DIR"
 ib_assemble_overlay_dir
@@ -59,6 +59,52 @@ fi
     echo "version=$VERSION"
     echo "browser=$FIRSTBOOT_INSTALL_BROWSER"
 } > "$OVERLAY_CONTENT/build-stamp"
+
+# --- bundled assets (offline installs) --------------------------
+# The installer has no package mirror, so downloads that the installed
+# system needs (Nerd Font, Bibata cursor, fastfetch) are fetched HERE,
+# checked against the SHA256 pins in lib/checksums.sh, and shipped in
+# the overlay. lib/checksums.sh (_fetch_verified) uses them before it
+# tries the network. A failed download is not fatal: that asset is then
+# fetched on the first boot instead.
+bundle_assets() {
+    local dest="$OVERLAY_CONTENT/assets"
+    local cache="$IB_OVERLAY_DIR/asset-cache"
+    mkdir -p "$dest" "$cache"
+
+    # shellcheck disable=SC1091
+    source "$REPO_ROOT/lib/checksums.sh"
+
+    local -a entries=(
+        "https://github.com/fastfetch-cli/fastfetch/releases/download/${FASTFETCH_VERSION}/fastfetch-linux-amd64.deb|${CHECKSUM_FASTFETCH}"
+        "https://github.com/ful1e5/Bibata_Cursor/releases/download/${BIBATA_VERSION}/Bibata-Modern-Classic.tar.xz|${CHECKSUM_BIBATA}"
+        "https://github.com/ryanoasis/nerd-fonts/releases/download/${NERD_VERSION}/JetBrainsMono.zip|${CHECKSUM_JETBRAINSMONO}"
+    )
+    local entry url sum file got
+    for entry in "${entries[@]}"; do
+        url="${entry%%|*}"; sum="${entry##*|}"
+        file="$(basename "$url")"
+        got="$(sha256sum "$cache/$file" 2>/dev/null | cut -d' ' -f1 || true)"
+        if [[ "$got" != "$sum" ]]; then
+            rm -f "$cache/$file"
+            if ! curl -fsSL --proto '=https' --tlsv1.2 --max-time 300 "$url" -o "$cache/$file.part"; then
+                rm -f "$cache/$file.part"
+                ib_warn "asset download failed, not bundled (installed on first boot instead): $file"
+                continue
+            fi
+            got="$(sha256sum "$cache/$file.part" | cut -d' ' -f1)"
+            if [[ "$got" != "$sum" ]]; then
+                rm -f "$cache/$file.part"
+                ib_warn "asset checksum mismatch, not bundled: $file"
+                continue
+            fi
+            mv "$cache/$file.part" "$cache/$file"
+        fi
+        cp "$cache/$file" "$dest/$file"
+        ib_ok "bundled asset: $file ($(du -h "$dest/$file" | cut -f1))"
+    done
+}
+bundle_assets
 
 # --- sanity: the overlay scripts the late_command needs -------
 for f in late.sh 10-apt-policy.sh 20-base.sh 30-gpu.sh 40-firstboot.sh firstboot/firstboot.sh; do

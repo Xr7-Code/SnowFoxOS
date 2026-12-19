@@ -38,15 +38,6 @@ USE_XANMOD=false
 grep -q "avx2" /proc/cpuinfo && USE_XANMOD=true \
     || warn "CPU does not support AVX2 — using standard Debian kernel"
 
-if lspci 2>/dev/null | grep -qi "AMD" && \
-   [[ "$(cat /sys/class/dmi/id/product_name 2>/dev/null)" =~ "EliteDesk" ]]; then
-    cat > /etc/udev/rules.d/99-xhci-raven-fix.rules <<'EOF'
-ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x1022", ATTR{device}=="0x15e0", ATTR{power/control}="on"
-ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x1022", ATTR{device}=="0x15e1", ATTR{power/control}="on"
-EOF
-    success "Raven xHCI udev rule installed"
-fi
-
 info "Installing DKMS tools..."
 wait_apt
 apt-get install -y --no-install-recommends dkms libdw-dev clang lld llvm
@@ -77,25 +68,11 @@ if ! $USE_XANMOD; then
     success "Standard Debian kernel installed"
 fi
 
-# GRUB: fallback preserved via GRUB_DEFAULT=0 + timeout=5.
-# GRUB_THEME / GRUB_TERMINAL_OUTPUT / GRUB_GFXMODE are written by
-# set_grub_theme() in lib/system_setup.sh. No key is owned by two
-# files (idempotency rule from §0c 11).
-if [[ -f /etc/default/grub ]]; then
-    GRUB_PARAMS="quiet splash pci=noaer usbcore.autosuspend=-1"
-    lspci 2>/dev/null | grep -qi nvidia && GRUB_PARAMS="$GRUB_PARAMS nvidia-drm.modeset=1"
-    lspci 2>/dev/null | grep -qi amd    && GRUB_PARAMS="$GRUB_PARAMS iommu=pt amdgpu.noretry=0"
-    $USE_XANMOD || GRUB_PARAMS="$GRUB_PARAMS acpi_osi=Linux"
-
-    sed -i "s|GRUB_CMDLINE_LINUX_DEFAULT=.*|GRUB_CMDLINE_LINUX_DEFAULT=\"$GRUB_PARAMS\"|" /etc/default/grub
-    sed -i 's|^GRUB_DEFAULT=.*|GRUB_DEFAULT=0|' /etc/default/grub
-
-    if ! grep -q '^GRUB_TIMEOUT=' /etc/default/grub; then
-        sed -i 's|^GRUB_TIMEOUT=.*|GRUB_TIMEOUT=5|' /etc/default/grub 2>/dev/null || \
-            echo "GRUB_TIMEOUT=5" >> /etc/default/grub
-    fi
-fi
-update-grub 2>/dev/null || true
+# GRUB: kernel parameters, EliteDesk USB rules, GRUB_DEFAULT=0 and the
+# fallback timeout live in apply_boot_params() (lib/system_setup.sh) so the
+# ISO installer applies them in iso-base too. GRUB_THEME / TERMINAL / GFXMODE
+# stay owned by set_grub_theme().
+apply_boot_params "$USE_XANMOD"
 success "Boot configuration updated (fallback entry preserved)"
 
 apt-get install -y firmware-misc-nonfree 2>/dev/null || true

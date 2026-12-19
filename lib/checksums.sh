@@ -60,3 +60,40 @@ _verify_checksum() {
     fi
     return 0
 }
+# ── Offline asset cache ─────────────────────────────────────
+# The ISO builder bundles the pinned downloads above into the overlay
+# (iso-builder/scripts/10-prepare-overlay.sh); late.sh stages them in
+# $SNOWFOX_ASSET_CACHE. A cached file is used only if its SHA256 matches
+# the pinned value — otherwise we fall back to the network.
+SNOWFOX_ASSET_CACHE="${SNOWFOX_ASSET_CACHE:-/opt/snowfox-assets}"
+
+_cached_asset() {
+    local f="$SNOWFOX_ASSET_CACHE/$(basename "${1%%\?*}")"
+    [[ -f "$f" ]] || return 1
+    printf '%s\n' "$f"
+}
+
+# _fetch_verified <url> <dest> <sha256> <name>
+_fetch_verified() {
+    local url="$1" dest="$2" expected="$3" name="$4"
+    local tmp cached from_cache=false
+    tmp=$(mktemp) || error "mktemp failed"
+
+    if cached="$(_cached_asset "$url")"; then
+        if [[ "$(sha256sum "$cached" | cut -d' ' -f1)" == "$expected" ]] \
+           && cp "$cached" "$tmp"; then
+            from_cache=true
+            info "Using bundled copy of $name (no download needed)"
+        else
+            warn "Bundled copy of $name failed its checksum — trying the network"
+        fi
+    fi
+
+    if ! $from_cache; then
+        if ! curl -fsSL --proto '=https' --tlsv1.2 --max-time 120 "$url" -o "$tmp"; then
+            rm -f "$tmp"; warn "Download failed: $url — skipping $name"; return 1
+        fi
+    fi
+    _verify_checksum "$tmp" "$expected" "$name" || { rm -f "$tmp"; return 1; }
+    mv "$tmp" "$dest"; chmod 0644 "$dest"
+}

@@ -43,7 +43,7 @@ if command -v aideinit >/dev/null 2>&1; then
     fi
 fi
 
-if [[ -f /var/lib/snowfox/firstboot-pending ]]; then
+if [[ -f /var/lib/snowfox/firstboot-pending && "${SNOWFOX_SKIP_GPU_RETRY:-0}" != "1" ]]; then
     info "First-boot marker found — retrying kernel/GPU phase..."
     if bash "$SCRIPT_DIR/install.sh" --phase iso-gpu; then
         success "Kernel/GPU phase completed on first boot"
@@ -53,6 +53,34 @@ if [[ -f /var/lib/snowfox/firstboot-pending ]]; then
         warn "Kernel/GPU phase still failing (exit $rc) — will retry on next boot"
         FIRSTBOOT_FAILED=true
     fi
+fi
+
+# ── Firewall: make sure it is really active on the live system ──
+snowfox_enable_ufw || warn "Firewall not active — check: sudo ufw status"
+
+# ── Boot configuration: verify, repair when missing ──────────
+_grub_ok() {
+    [[ -f /etc/default/grub ]] || return 0
+    grep -q 'GRUB_THEME=.*snowfox' /etc/default/grub \
+        && grep -q 'splash' /etc/default/grub \
+        && grep -q 'usbcore.autosuspend=-1' /etc/default/grub
+}
+if ! _grub_ok; then
+    warn "SnowFox boot configuration incomplete — re-applying"
+    _xan=auto
+    dpkg -l 'linux-xanmod*' 2>/dev/null | grep -q '^ii' && _xan=true
+    set_grub_theme || warn "set_grub_theme failed"
+    apply_boot_params "$_xan" || warn "apply_boot_params failed"
+else
+    success "GRUB theme, splash and USB parameters present"
+fi
+if command -v plymouth-set-default-theme >/dev/null 2>&1; then
+    if [[ "$(plymouth-set-default-theme 2>/dev/null)" != "snowfox" ]]; then
+        plymouth-set-default-theme snowfox 2>/dev/null || true
+    fi
+    update-initramfs -u -k all >/dev/null 2>&1 \
+        && success "initramfs rebuilt (Plymouth logo)" \
+        || warn "initramfs rebuild failed"
 fi
 
 if [[ -n "$USER_UID" ]]; then
@@ -89,18 +117,22 @@ fi
 
 fc-cache -f 2>/dev/null || true
 
+SAVED_THEME=""
 if [[ -f "$TARGET_HOME/.config/snowfox/theme" ]]; then
     SAVED_THEME="$(head -n1 "$TARGET_HOME/.config/snowfox/theme" | tr -d '[:space:]')"
-    if [[ -n "$SAVED_THEME" && -x /usr/local/bin/snowfox ]]; then
-        sudo -u "$TARGET_USER" env \
-            HOME="$TARGET_HOME" \
-            XDG_CONFIG_HOME="$TARGET_HOME/.config" \
-            XDG_RUNTIME_DIR="$USER_RUNTIME" \
-            DBUS_SESSION_BUS_ADDRESS="unix:path=${USER_RUNTIME}/bus" \
-            /usr/local/bin/snowfox theme "$SAVED_THEME" &>/dev/null \
-            && success "Color theme re-applied: $SAVED_THEME" \
-            || warn "Could not re-apply color theme"
-    fi
+fi
+[[ -z "$SAVED_THEME" ]] && SAVED_THEME="nightfox"
+if [[ -x /usr/local/bin/snowfox ]]; then
+    # Always re-render: fonts, cursor and icons may have arrived after the
+    # installer rendered the configs (picom corners, rofi, polybar icons).
+    sudo -u "$TARGET_USER" env \
+        HOME="$TARGET_HOME" \
+        XDG_CONFIG_HOME="$TARGET_HOME/.config" \
+        XDG_RUNTIME_DIR="$USER_RUNTIME" \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=${USER_RUNTIME}/bus" \
+        /usr/local/bin/snowfox theme "$SAVED_THEME" &>/dev/null \
+        && success "Color theme applied: $SAVED_THEME" \
+        || warn "Could not apply color theme: $SAVED_THEME"
 fi
 
 if command -v snowfox >/dev/null 2>&1; then

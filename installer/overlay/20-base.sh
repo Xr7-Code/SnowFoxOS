@@ -24,6 +24,19 @@ chown -R root:root /opt/snowfox-src
 chmod -R go-w /opt/snowfox-src
 echo "[20] repo snapshot at /opt/snowfox-src"
 
+# 1b. Stage the pinned downloads bundled into the ISO (Nerd Font, Bibata,
+#     fastfetch) so this offline install does not depend on the network.
+#     They stay in /opt/snowfox-assets until first-boot setup is complete.
+if [[ -d "$HERE/assets" ]]; then
+    install -d -m 0755 /opt/snowfox-assets
+    cp -a "$HERE/assets/." /opt/snowfox-assets/
+    chown -R root:root /opt/snowfox-assets
+    echo "[20] bundled assets: $(ls /opt/snowfox-assets | tr '\n' ' ')"
+else
+    echo "[20] no bundled assets in overlay (will be downloaded when online)"
+fi
+export SNOWFOX_ASSET_CACHE="/opt/snowfox-assets"
+
 # 2. Run the base phase
 export SCRIPT_DIR="/opt/snowfox-src"
 export SNOWFOX_PHASE="iso-base"

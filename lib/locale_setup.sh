@@ -165,8 +165,12 @@ configure_locale() {
         SNOWFOX_LOCALE="$DEFAULT_LOCALE"
         SNOWFOX_KEYBOARD="$DEFAULT_KEYBOARD"
 
-        # In iso-base: read what d-i wrote
-        if [[ "$phase" == "iso-base" ]]; then
+        # Every non-full phase (iso-base, iso-gpu, deferred, firstboot)
+        # must honour what d-i wrote. install.sh sources this module on
+        # EVERY phase, so reading only in iso-base made the first-boot
+        # run reset the keyboard to "us" (and the locale to en_US).
+        SNOWFOX_KB_FROM_SYSTEM=false
+        if [[ "$phase" != "full" ]]; then
             local di_lang
             di_lang="$(sed -n 's/^LANG=//p' /etc/default/locale \
                        2>/dev/null | tr -d '"' | head -n1)"
@@ -178,6 +182,7 @@ configure_locale() {
                      2>/dev/null | tr -d '"' | head -n1)"
             if [[ -n "$di_kb" ]]; then
                 SNOWFOX_KEYBOARD="$di_kb"
+                SNOWFOX_KB_FROM_SYSTEM=true
             fi
         fi
 
@@ -210,6 +215,13 @@ configure_locale() {
     success "Locale configured: $SNOWFOX_LOCALE"
 
     # ── Apply keyboard layout ──────────────────────────────
+    if [[ "${SNOWFOX_KB_FROM_SYSTEM:-false}" == "true" ]]; then
+        # d-i already wrote /etc/default/keyboard (layout AND variant,
+        # e.g. de/nodeadkeys). Rewriting it would drop the variant and,
+        # in later phases, the layout itself.
+        success "Keyboard layout kept from installer: $SNOWFOX_KEYBOARD"
+        return 0
+    fi
     if command -v localectl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
         localectl set-keymap "$SNOWFOX_KEYBOARD" 2>/dev/null || true
         localectl set-x11-keymap "$SNOWFOX_KEYBOARD" 2>/dev/null || true

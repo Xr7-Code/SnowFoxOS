@@ -6,6 +6,7 @@
 
 source "$SCRIPT_DIR/lib/utils.sh"
 source "$SCRIPT_DIR/lib/checksums.sh"
+source "$SCRIPT_DIR/lib/assets.sh"
 
 step "3/10 — i3 + Polybar + Rofi + Dunst + i3lock"
 
@@ -22,35 +23,11 @@ apt-get install -y \
     cups cups-bsd cups-client printer-driver-splix
 success "i3 desktop packages installed"
 
-# papirus-folders is not in the Apt repo — install from GitHub
-if command -v papirus-folders >/dev/null 2>&1; then
-    info "papirus-folders already installed"
-elif [[ "${SNOWFOX_NETWORK:-online}" == "offline" ]]; then
-    warn "Offline install: skipping papirus-folders"
-else
-    PAPIRUS_FOLDERS_URL="https://raw.githubusercontent.com/PapirusDevelopmentTeam/papirus-folders/master/install.sh"
-    if curl -sL "$PAPIRUS_FOLDERS_URL" | sh; then
-        success "papirus-folders installed"
-    else
-        warn "papirus-folders install failed — icon folder colors will not apply"
-    fi
-fi
-
-if [[ "${SNOWFOX_PHASE:-full}" != "full" && "${SNOWFOX_NETWORK:-online}" == "offline" ]]; then
-    warn "Offline ISO install: clipnotify needs a git clone — skipping"
-elif [[ -z "${CLIPNOTIFY_COMMIT:-}" || "$CLIPNOTIFY_COMMIT" == "UNPINNED" ]]; then
-    warn "CLIPNOTIFY_COMMIT unpinned — skipping clipnotify"
-elif rm -rf /tmp/clipnotify && \
-     git clone https://github.com/cdown/clipnotify.git /tmp/clipnotify 2>/dev/null; then
-    (
-        cd /tmp/clipnotify || exit 1
-        git checkout --detach "$CLIPNOTIFY_COMMIT" || exit 1
-        make || exit 1
-        install -m 0755 clipnotify /usr/local/bin/clipnotify
-    ) && success "clipnotify installed (commit ${CLIPNOTIFY_COMMIT:0:12})" \
-      || warn "clipnotify build failed"
-fi
-rm -rf /tmp/clipnotify
+# papirus-folders and clipnotify are not in the Apt repo (GitHub).
+# lib/assets.sh installs them when online and defers them to the
+# first-boot service when the installer has no network.
+install_papirus_folders
+install_clipnotify
 
 if [[ -f "$SCRIPT_DIR/configs/scripts/clip-saver.sh" ]]; then
     mkdir -p "$TARGET_HOME/.config/scripts"
@@ -58,19 +35,7 @@ if [[ -f "$SCRIPT_DIR/configs/scripts/clip-saver.sh" ]]; then
     chmod +x "$TARGET_HOME/.config/scripts/clip-saver.sh"
 fi
 
-if [[ "${SNOWFOX_PHASE:-full}" != "full" && "${SNOWFOX_NETWORK:-online}" == "offline" ]]; then
-    warn "Offline ISO install: skipping Bibata cursor download"
-elif [[ ! -d /usr/share/icons/Bibata-Modern-Classic ]]; then
-    BIBATA_URL="https://github.com/ful1e5/Bibata_Cursor/releases/download/${BIBATA_VERSION}/Bibata-Modern-Classic.tar.xz"
-    _tmp_bibata=$(mktemp --suffix=.tar.xz)
-    if _fetch_verified "$BIBATA_URL" "$_tmp_bibata" "$CHECKSUM_BIBATA" "Bibata-Modern-Classic"; then
-        mkdir -p /usr/share/icons
-        tar -xf "$_tmp_bibata" -C /usr/share/icons/ 2>/dev/null \
-            && success "Bibata-Modern-Classic cursor installed" \
-            || warn "Bibata archive extraction failed"
-    fi
-    rm -f "$_tmp_bibata"
-fi
+install_bibata
 
 systemd_safe enable bluetooth
 systemd_safe start bluetooth
@@ -168,32 +133,6 @@ chmod +x "$TARGET_HOME/.xinitrc"
 
 success "i3 desktop & autostart configured"
 
-if [[ "${SNOWFOX_PHASE:-full}" != "full" && "${SNOWFOX_NETWORK:-online}" == "offline" ]]; then
-    warn "Offline ISO install: skipping Nerd Font download"
-else
-    NERD_URL="https://github.com/ryanoasis/nerd-fonts/releases/download/${NERD_VERSION}/JetBrainsMono.zip"
-    _tmp_nerd=$(mktemp --suffix=.zip)
-    if _fetch_verified "$NERD_URL" "$_tmp_nerd" "$CHECKSUM_JETBRAINSMONO" "JetBrainsMono Nerd Font"; then
-        _tmp_extract=$(mktemp -d)
-        if unzip -q "$_tmp_nerd" "*.ttf" -d "$_tmp_extract" 2>/dev/null; then
-            mkdir -p /usr/local/share/fonts/nerd-fonts
-            mv "$_tmp_extract"/*.ttf /usr/local/share/fonts/nerd-fonts/
-            chmod 0644 /usr/local/share/fonts/nerd-fonts/*.ttf
-            fc-cache -f /usr/local/share/fonts/nerd-fonts/ >/dev/null 2>&1 || true
-            success "JetBrainsMono Nerd Font installed"
-        fi
-        rm -rf "$_tmp_extract"
-    fi
-    rm -f "$_tmp_nerd"
-fi
-
-if [[ -d "$SCRIPT_DIR/foxdock" && -f "$SCRIPT_DIR/foxdock/Makefile" ]]; then
-    info "Building foxdock..."
-    if make -C "$SCRIPT_DIR/foxdock" -j"$(nproc)" 2>/dev/null; then
-        make -C "$SCRIPT_DIR/foxdock" install 2>/dev/null \
-            && success "foxdock built and installed" \
-            || warn "foxdock install failed — dock will not start"
-    else
-        warn "foxdock build failed — libx11-dev/libimlib2-dev missing?"
-    fi
-fi
+install_nerd_font
+build_foxdock
+drop_build_tools

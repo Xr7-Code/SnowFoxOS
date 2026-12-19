@@ -41,11 +41,15 @@ EOF
     convert "$SCRIPT_DIR/assets/fuchs.png" -resize 200x200 "$PLYMOUTH_DIR/logo.png" 2>/dev/null || true
 convert -size 1920x1080 xc:#15161A "$PLYMOUTH_DIR/background.png" 2>/dev/null || true
 
-plymouth-set-default-theme -R snowfox 2>/dev/null || \
-    { plymouth-set-default-theme snowfox 2>/dev/null || true; \
-      update-initramfs -u 2>/dev/null || true; }
+plymouth-set-default-theme snowfox 2>/dev/null || warn "plymouth-set-default-theme failed"
+# Rebuild for ALL installed kernels so the logo is in the initramfs of the
+# kernel that boots first (the later XanMod install builds its own).
+update-initramfs -u -k all 2>/dev/null || warn "update-initramfs failed"
 
 success "Boot screen ready"
 
 set_grub_theme
+# "splash" must be on the command line from the very first boot,
+# otherwise Plymouth only shows up after the kernel phase ran.
+apply_boot_params
 info "GRUB theme and boot configuration complete"

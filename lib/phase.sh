@@ -18,7 +18,10 @@ SnowFoxOS v4 installer
 Usage: sudo bash install.sh [options]
 
 Options:
-  --phase <name>   full | iso-base | iso-gpu | firstboot   (default: full)
+  --phase <name>   full | iso-base | iso-gpu | deferred | firstboot
+                   (default: full)
+                   deferred = components the offline installer could not
+                   fetch (fonts, cursor, fastfetch, foxdock, ...)
                    (extras: deprecated alias, does nothing)
   --defaults       Answer every prompt with its documented default
   -h, --help       Show this help
@@ -63,10 +66,10 @@ phase_parse_args() {
     done
 
     case "$SNOWFOX_PHASE" in
-        full|iso-base|iso-gpu|firstboot|extras) ;;
+        full|iso-base|iso-gpu|deferred|firstboot|extras) ;;
         *)
             echo "Unknown phase: $SNOWFOX_PHASE" >&2
-            echo "Expected one of: full, iso-base, iso-gpu, firstboot, extras" >&2
+            echo "Expected one of: full, iso-base, iso-gpu, deferred, firstboot, extras" >&2
             exit 1
             ;;
     esac
@@ -107,6 +110,7 @@ phase_modules() {
                 cleanup_final.sh
             ;;
         iso-gpu)   printf '%s\n' kernel_drivers.sh ;;
+        deferred)  printf '%s\n' deferred_assets.sh ;;
         firstboot) printf '%s\n' firstboot.sh ;;
         *)
             echo "phase_modules: unknown phase '$1'" >&2
