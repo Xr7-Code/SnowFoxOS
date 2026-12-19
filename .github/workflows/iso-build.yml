@@ -175,9 +175,14 @@ jobs:
           bash tests/qemu-install-test.sh --partman-probe --iso "$ISO_FILE"
 
       - name: Full offline install (USB stick path, SeaBIOS)
+        # Run independently of the partman probe result: a probe failure
+        # must not mask the full install test in the nightly. The upload
+        # step below still collects both logs, and the probe failure keeps
+        # the job failed.
         if: >-
-          ${{ github.event_name == 'schedule'
-              || (github.event_name == 'workflow_dispatch' && inputs.install_test == 'offline') }}
+          ${{ !cancelled()
+              && (github.event_name == 'schedule'
+                  || (github.event_name == 'workflow_dispatch' && inputs.install_test == 'offline')) }}
         env:
           HEADLESS: "1"
           WORK_DIR: /mnt/snowfox-test

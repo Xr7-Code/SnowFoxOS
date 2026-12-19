@@ -71,6 +71,11 @@ mkdir -p "$PROFILES" "$WORK"
 
 # --- profiles/snowfox.preseed <- installer/preseed --------------
 cp "$REPO_ROOT/installer/preseed/snowfox.preseed" "$PROFILES/snowfox.preseed"
+# Override simple-cdd's stock default profile preseed: it preseeded
+# netcfg/choose_interface=auto and partman-auto/method=regular /
+# choose_recipe / choose_partition, which silently skipped the
+# interactive interface and partitioning questions.
+cp "$REPO_ROOT/installer/preseed/default.preseed" "$PROFILES/default.preseed"
 
 # --- profiles/snowfox.packages <- generated + firmware lists ----
 grep -v '^#' "$IB_CONFIG_DIR/packages.base.list" | grep -v '^$' > "$PROFILES/snowfox.packages"
@@ -78,6 +83,17 @@ grep -v '^#' "$IB_CONFIG_DIR/packages.firmware.list" | grep -v '^$' >> "$PROFILE
 LC_ALL=C sort -u -o "$PROFILES/snowfox.packages" "$PROFILES/snowfox.packages"
 PKG_COUNT="$(grep -vc '^$' "$PROFILES/snowfox.packages")"
 ib_ok "profile package list: $PKG_COUNT packages"
+
+# --- profiles/snowfox.downloads <- POOL_ONLY list ---------------
+# simple-cdd puts .downloads files into the ISO pool without queueing
+# them for installation (unlike .packages, which simple-cdd-profiles
+# apt-installs into /target). The UEFI bootloader supplements must be
+# available for d-i's grub-installer on UEFI, but must not be installed
+# by default — on a BIOS install grub-installer otherwise fails to
+# purge the conflicting grub-efi packages.
+grep -v '^#' "$IB_CONFIG_DIR/packages.pool.list" | grep -v '^$' > "$PROFILES/snowfox.downloads"
+POOL_COUNT="$(grep -vc '^$' "$PROFILES/snowfox.downloads")"
+ib_ok "profile pool-only list: $POOL_COUNT packages"
 
 # --- profiles/snowfox.extra <- overlay tarball -------------------
 printf '%s\n' "$TARBALL" > "$PROFILES/snowfox.extra"
@@ -93,8 +109,9 @@ printf '%s\n' "$TARBALL" > "$PROFILES/snowfox.extra"
 # and the pool ends up nearly empty (observed in CI: 285 MiB ISO,
 # 4 .debs, debian-cd "E: No packages found").
 mkdir -p "$WORK/profiles"
-cp -f "$PROFILES/snowfox.packages" "$PROFILES/snowfox.preseed" \
-    "$PROFILES/snowfox.extra" "$WORK/profiles/"
+cp -f "$PROFILES/snowfox.packages" "$PROFILES/snowfox.downloads" \
+    "$PROFILES/snowfox.preseed" "$PROFILES/snowfox.extra" \
+    "$PROFILES/default.preseed" "$WORK/profiles/"
 
 # --- simple-cdd conf <- config/build.conf ------------------------
 # The conf is sourced by simple-cdd with `set -a`, so every variable is

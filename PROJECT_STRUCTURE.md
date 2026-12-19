@@ -58,7 +58,8 @@ SnowFoxOS/
 │   ├── config/
 │   │   ├── build.conf              # DIST/ARCH/mirrors/ISO_VERSION/DISKINFO/VOLID/DISKTYPE/
 │   │   │                           # SERIAL_CONSOLE/MAX_ISO_GB (1.3)/BRANDING/FIRSTBOOT_INSTALL_BROWSER/GPG_KEY
-│   │   ├── packages.base.list      # GENERATED from lib/ (gen-package-list.sh) — never hand-edited
+│   │   ├── packages.base.list      # GENERATED from lib/ (gen-package-list.sh) — installed into /target; never hand-edited
+│   │   ├── packages.pool.list      # GENERATED POOL_ONLY UEFI bootloader supplements — pool only, staged as snowfox.downloads
 │   │   ├── packages.firmware.list  # WLAN + GPU firmware for the installer environment
 │   │   └── branding/snowfox-theme/ # installer menu theme + splash (BIOS isolinux AND GRUB/UEFI)
 │   ├── scripts/
@@ -96,5 +97,7 @@ SnowFoxOS/
 | ISO | d-i preseed → `install.sh --phase iso-base/iso-gpu --defaults` → firstboot service | never prompts |
 
 Package arrays in `lib/` are the single source of truth;
-`iso-builder/config/packages.base.list` is generated from them
+`iso-builder/config/packages.base.list` (installed into `/target`) and
+`iso-builder/config/packages.pool.list` (ISO pool only, staged as
+`profiles/snowfox.downloads`) are generated from them
 (`gen-package-list.sh --check` verifies freshness).

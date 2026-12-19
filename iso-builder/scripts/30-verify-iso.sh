@@ -31,8 +31,13 @@ ib_require_cmds 7z xorriso qemu-system-x86_64 expect dd awk od
 
 ISO="${1:-}"
 if [[ -z "$ISO" ]]; then
+    # Do not use /dev/null as the initial timestamp: writes to
+    # /dev/null update its mtime, which can be newer than the ISO
+    # (observed locally: 30-verify then saw "no ISO to verify").
     while IFS= read -r f; do
-        [[ "$f" -nt "${ISO:-/dev/null}" ]] && ISO="$f"
+        if [[ -z "$ISO" || "$f" -nt "$ISO" ]]; then
+            ISO="$f"
+        fi
     done < <(find "$IB_OUTPUT_DIR" -maxdepth 1 -name 'snowfoxos-*.iso' -type f 2>/dev/null)
 fi
 [[ -n "$ISO" && -f "$ISO" ]] || ib_die "no ISO to verify (pass a path: 30-verify-iso.sh <iso>)"
@@ -164,11 +169,12 @@ ib_ok "efi.img: EFI bootloader present"
 # --- 3. content checks -----------------------------------------
 (7z l -ba "$ISO" | awk '{print $NF}' | sort -u) > "$TMP/files.txt"
 
-for f in simple-cdd/snowfox-overlay.tar.gz simple-cdd/snowfox.preseed; do
+for f in simple-cdd/snowfox-overlay.tar.gz simple-cdd/snowfox.preseed simple-cdd/default.preseed \
+         simple-cdd/snowfox.packages simple-cdd/snowfox.downloads; do
     grep -Fx "$f" "$TMP/files.txt" >/dev/null \
-        || ib_die "missing on image: /$f (overlay/preseed would never reach the installer)"
+        || ib_die "missing on image: /$f (overlay/preseed/package lists would never reach the installer)"
 done
-ib_ok "overlay tarball and preseed present under /simple-cdd/"
+ib_ok "overlay tarball, preseeds and package lists present under /simple-cdd/"
 
 # Branding gate: the shipped media must carry SnowFoxOS only — no
 # Debian release name, version or codename on /.disk/info.
@@ -296,13 +302,41 @@ if grep -rEq 'debian-installer/locale=|console-keymaps-at/keymap=|keyboard-confi
 fi
 ib_ok "localization: no locale/keymap preseed in boot entries (interactive d-i questions)"
 
-(7z x -y -o"$TMP/extract" "$ISO" simple-cdd/snowfox.preseed simple-cdd/snowfox-overlay.tar.gz >/dev/null) \
-    || ib_die "cannot extract preseed/overlay from the ISO"
+(7z x -y -o"$TMP/extract" "$ISO" simple-cdd/default.preseed simple-cdd/snowfox.preseed simple-cdd/snowfox.packages simple-cdd/snowfox.downloads simple-cdd/snowfox-overlay.tar.gz >/dev/null) \
+    || ib_die "cannot extract preseeds/lists/overlay from the ISO"
 
 diff -u "$REPO_ROOT/installer/preseed/snowfox.preseed" \
         "$TMP/extract/simple-cdd/snowfox.preseed" \
     || ib_die "preseed on the image differs from installer/preseed/snowfox.preseed"
-ib_ok "preseed matches the repo source"
+diff -u "$REPO_ROOT/installer/preseed/default.preseed" \
+        "$TMP/extract/simple-cdd/default.preseed" \
+    || ib_die "default preseed on the image differs from installer/preseed/default.preseed (simple-cdd's stock default.preseed leaked in?)"
+# The stock simple-cdd default.preseed silently preseeded netcfg interface
+# selection and partman partitioning. Those must stay interactive on the ISO.
+# grub-installer/bootdev must stay unset too: "default" bypasses
+# grub-installer's install-media check and writes GRUB to the USB stick
+# (first BIOS disk) instead of the target disk.
+if grep -Eq '^[[:space:]]*(d-i[[:space:]]+)?(partman-auto/method|partman-auto/choose_recipe|partman/choose_partition|netcfg/choose_interface|grub-installer/bootdev)([[:space:]]|$)' \
+        "$TMP/extract/simple-cdd/default.preseed" "$TMP/extract/simple-cdd/snowfox.preseed"; then
+    grep -En '^[[:space:]]*(d-i[[:space:]]+)?(partman-auto/method|partman-auto/choose_recipe|partman/choose_partition|netcfg/choose_interface|grub-installer/bootdev)' \
+        "$TMP/extract/simple-cdd/default.preseed" "$TMP/extract/simple-cdd/snowfox.preseed" >&2 || true
+    ib_die "preseed on the image preselects partitioning/network interface/boot device — must stay interactive"
+fi
+ib_ok "preseeds match repo sources and keep partitioning/network/boot device interactive"
+
+# Pool-only UEFI bootloader packages must be downloads-only. simple-cdd
+# apt-installs everything in snowfox.packages into /target, which pulled
+# grub-efi-amd64-bin/shim-signed into BIOS installs and made d-i's
+# grub-installer abort while purging the conflicting grub-efi packages.
+while read -r pkg; do
+    [[ -z "$pkg" || "$pkg" == \#* ]] && continue
+    grep -Fx "$pkg" "$TMP/extract/simple-cdd/snowfox.downloads" >/dev/null \
+        || ib_die "pool-only package $pkg missing from snowfox.downloads on the image"
+    if grep -Fx "$pkg" "$TMP/extract/simple-cdd/snowfox.packages" >/dev/null; then
+        ib_die "pool-only package $pkg present in snowfox.packages — simple-cdd-profiles would install it into /target (grub-installer BIOS purge breaks)"
+    fi
+done < <(grep -v '^#' "$IB_CONFIG_DIR/packages.pool.list" | grep -v '^$')
+ib_ok "POOL_ONLY packages are downloads-only (not installed into /target)"
 
 tar -tzf "$TMP/extract/simple-cdd/snowfox-overlay.tar.gz" | grep -Fx './late.sh' >/dev/null \
     || ib_die "overlay tarball on the image does not contain late.sh"
@@ -319,11 +353,11 @@ while read -r pkg; do
         ib_err "package missing from ISO pool: $pkg"
         MISSING=$((MISSING + 1))
     fi
-done < <(cat "$IB_CONFIG_DIR/packages.base.list" "$IB_CONFIG_DIR/packages.firmware.list" | grep -v '^#' | grep -v '^$')
+done < <(cat "$IB_CONFIG_DIR/packages.base.list" "$IB_CONFIG_DIR/packages.firmware.list" "$IB_CONFIG_DIR/packages.pool.list" | grep -v '^#' | grep -v '^$')
 if ((MISSING > 0)); then
     ib_die "$MISSING package(s) missing from the pool — offline installs would fail (release blocker)"
 fi
-PKG_TOTAL="$(cat "$IB_CONFIG_DIR/packages.base.list" "$IB_CONFIG_DIR/packages.firmware.list" | grep -vc '^$\|^#')"
+PKG_TOTAL="$(cat "$IB_CONFIG_DIR/packages.base.list" "$IB_CONFIG_DIR/packages.firmware.list" "$IB_CONFIG_DIR/packages.pool.list" | grep -vc '^$\|^#')"
 ib_ok "pool spot-check: all $PKG_TOTAL packages present"
 
 # --- 5. USB boot tests (SeaBIOS + OVMF, from a dd-written stick) ---

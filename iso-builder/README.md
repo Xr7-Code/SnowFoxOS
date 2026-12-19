@@ -42,7 +42,8 @@ iso-builder/
 │   ├── build.conf              # DIST/ARCH/mirrors/ISO_VERSION/DISKINFO/VOLID/
 │   │                           # DISKTYPE/SERIAL_CONSOLE/MAX_ISO_GB/BRANDING/
 │   │                           # FIRSTBOOT_INSTALL_BROWSER/GPG_KEY
-│   ├── packages.base.list      # GENERATED from lib/ (never hand-maintained)
+│   ├── packages.base.list      # GENERATED from lib/ (installed into /target; never hand-maintained)
+│   ├── packages.pool.list      # GENERATED POOL_ONLY supplements (pool only, staged as snowfox.downloads)
 │   ├── packages.firmware.list  # WLAN + GPU firmware needed during install
 │   └── branding/snowfox-theme/ # installer menu theme + 640x480 splash
 │                               # (BIOS isolinux menu AND GRUB/UEFI theme)
@@ -143,13 +144,16 @@ Environment overrides:
 - **Verify gates, in order:** size (≤ `MAX_ISO_GB`) → boot-structure gate
   (isohybrid MBR, 0x55AA, ESP partition entry, GPT, El Torito BIOS+EFI
   entries, boot-info-table consistency, efi.img contents) → content
-  (preseed/overlay on the image, menu configuration, branding, Secure
-  Boot notes) → pool spot-check (every package from both lists present —
-  release blocker) → **USB boot tests**: SeaBIOS and OVMF, each from a
-  dd-written raw stick attached as a disk. The boot tests run on TCG
-  (no KVM on hosted runners) and require the installer within
-  `ISO_BUILDER_BOOT_TIMEOUT`. On failure the last 80 serial-log lines are
-  printed and the log is copied next to the ISO for the artifact upload.
+  (preseed/overlay/package lists on the image, menus, branding, Secure
+  Boot notes; the shipped preseeds must match the repo sources and must
+  NOT preseed partitioning, interface or boot-device selection) → pool
+  spot-check (every package from all lists present — release blocker) →
+  **USB boot tests**: SeaBIOS
+  and OVMF, each from a dd-written raw stick attached as a disk. The boot
+  tests run on TCG (no KVM on hosted runners) and require the installer
+  within `ISO_BUILDER_BOOT_TIMEOUT`. On failure the last 80 serial-log
+  lines are printed and the log is copied next to the ISO for the
+  artifact upload.
 
 ### Real hardware
 
@@ -175,8 +179,17 @@ Environment overrides:
 ## How the image is wired
 
 - **Profile:** `profiles/snowfox.preseed` ← `installer/preseed/snowfox.preseed`;
+  `profiles/default.preseed` ← `installer/preseed/default.preseed`, which
+  overrides simple-cdd's stock default profile preseed (the stock one
+  preseeded `netcfg/choose_interface=auto`, `partman-auto/method=regular`,
+  the recipe and `partman/choose_partition`, silently skipping the
+  interactive interface and partitioning questions; our version keeps only
+  `preseed/early_command` to load the profile preseed);
   `profiles/snowfox.packages` ← `config/packages.base.list` +
-  `config/packages.firmware.list`; `profiles/snowfox.extra` ← the
+  `config/packages.firmware.list`; `profiles/snowfox.downloads` ←
+  `config/packages.pool.list` (POOL_ONLY UEFI bootloader supplements:
+  downloaded into the ISO pool for d-i's grub-installer, never
+  apt-installed into `/target`); `profiles/snowfox.extra` ← the
   overlay tarball. simple-cdd places `.extra` files under `/simple-cdd/`
   on the image, i.e. `/cdrom/simple-cdd/` in the installer environment.
   The profiles/ directory is **generated** by `20-build-iso.sh`
@@ -233,11 +246,16 @@ the full GPU experience.
 
 `config/packages.base.list` is **generated**
 (`scripts/gen-package-list.sh`) from the `lib/` package arrays and
-`apt-get install` calls of the ISO-path modules. In addition the
-generator appends the `POOL_ONLY` supplements (UEFI bootloader
-packages that must be in the pool for d-i's grub-installer but must
-not be installed into `/target`: `efibootmgr`, `grub-efi-amd64-signed`,
-`shim-signed` — see the generator header). Exclusions are
+`apt-get install` calls of the ISO-path modules; it is installed into
+`/target`. The generator also writes the `POOL_ONLY` supplements to
+`config/packages.pool.list` (UEFI bootloader packages that must be in
+the pool for d-i's grub-installer but must not be installed into
+`/target`: `efibootmgr`, `grub-efi-amd64-signed`, `shim-signed` — see
+the generator header). `20-build-iso.sh` stages that list as
+`profiles/snowfox.downloads` so simple-cdd downloads the packages into
+the ISO pool without `simple-cdd-profiles` installing them into
+`/target` (which broke BIOS installs: `grub-installer` failed purging
+`grub-efi-amd64-bin` while `shim-signed` depended on it). Exclusions are
 documented in the generator and in `docs/PACKAGES.md`:
 
 - XanMod kernel (external repo; offline ISO boots the stock Debian kernel)

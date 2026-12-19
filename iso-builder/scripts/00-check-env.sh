@@ -118,14 +118,19 @@ fi
 # `|| true` guards the pipeline: df fails on a not-yet-existing output
 # dir, and under `set -e -o pipefail` that would otherwise kill the
 # script silently inside this assignment.
-FREE_GB=""
-if [[ -d "$IB_OUTPUT_DIR" ]]; then
-    FREE_GB="$(df -BG --output=avail "$IB_OUTPUT_DIR" 2>/dev/null | tail -n1 | tr -dc '0-9' || true)"
-fi
+# A standalone run of this step happens before build.sh has created
+# the output directory. Resolve the nearest existing parent so df can
+# report the filesystem that will hold it (df on a missing path used
+# to leave FREE_GB empty and fail the check with "unknown GB").
+DISK_CHECK_DIR="$IB_OUTPUT_DIR"
+while [[ ! -d "$DISK_CHECK_DIR" && "$DISK_CHECK_DIR" != "/" ]]; do
+    DISK_CHECK_DIR="$(dirname "$DISK_CHECK_DIR")"
+done
+FREE_GB="$(df -BG --output=avail "$DISK_CHECK_DIR" 2>/dev/null | tail -n1 | tr -dc '0-9' || true)"
 if [[ -n "$FREE_GB" ]] && ((FREE_GB >= 25)); then
-    ib_ok "${FREE_GB} GB free on $(df --output=target "$IB_OUTPUT_DIR" | tail -n1)"
+    ib_ok "${FREE_GB} GB free on $(df --output=target "$DISK_CHECK_DIR" | tail -n1) (output: $IB_OUTPUT_DIR)"
 else
-    check_fail "less than 25 GB free on $IB_OUTPUT_DIR (${FREE_GB:-unknown} GB) — the partial mirror needs the space"
+    check_fail "less than 25 GB free on $DISK_CHECK_DIR for $IB_OUTPUT_DIR (${FREE_GB:-unknown} GB) — the partial mirror needs the space"
 fi
 
 # --- Network ----------------------------------------------------

@@ -15,8 +15,13 @@ source "$IB_SCRIPTS/lib.sh"
 ISO="${1:-}"
 if [[ -z "$ISO" ]]; then
     ISO=""
+    # Do not use /dev/null as the initial timestamp: writes to
+    # /dev/null update its mtime, which can be newer than the ISO
+    # (observed locally: 30-verify then saw "no ISO to verify").
     while IFS= read -r f; do
-        [[ "$f" -nt "${ISO:-/dev/null}" ]] && ISO="$f"
+        if [[ -z "$ISO" || "$f" -nt "$ISO" ]]; then
+            ISO="$f"
+        fi
     done < <(find "$IB_OUTPUT_DIR" -maxdepth 1 -name 'snowfoxos-*.iso' -type f 2>/dev/null)
 fi
 [[ -n "$ISO" && -f "$ISO" ]] || ib_die "no ISO found in $IB_OUTPUT_DIR (pass a path: 40-sign.sh <iso>)"

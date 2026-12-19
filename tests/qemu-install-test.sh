@@ -68,8 +68,12 @@ done
 # Default ISO: newest build from iso-builder/output
 if [[ -z "$ISO" ]]; then
     ISO=""
+    # Do not use /dev/null as the initial timestamp: writes to
+    # /dev/null update its mtime, which can be newer than the ISO.
     while IFS= read -r f; do
-        [[ "$f" -nt "${ISO:-/dev/null}" ]] && ISO="$f"
+        if [[ -z "$ISO" || "$f" -nt "$ISO" ]]; then
+            ISO="$f"
+        fi
     done < <(find "$REPO_ROOT/iso-builder/output" -maxdepth 1 -name 'snowfoxos-*.iso' -type f 2>/dev/null)
 fi
 [[ -n "$ISO" && -f "$ISO" ]] || {
@@ -93,12 +97,12 @@ fi
 # --- disk (install modes) ---------------------------------------
 if [[ "$MODE" != "smoke" ]]; then
     if [[ "$MODE" == "partman-probe" ]]; then
-        # The probe creates a partition table — it must always see a
-        # fresh, unpartitioned disk, so never reuse the cached image.
-        DISK_FILE="$WORK_DIR/snowfox-probe.qcow2"
-        rm -f "$DISK_FILE"
-        echo "→ creating fresh $DISK_SIZE probe disk…"
-        qemu-img create -f qcow2 "$DISK_FILE" "$DISK_SIZE" >/dev/null
+        # The probe confirms the "new empty partition table" dialog,
+        # which writes a partition table to the disk. Each firmware
+        # run therefore needs a FRESH, unpartitioned disk image —
+        # never reuse the cached one or the disk from the first
+        # firmware pass.
+        PROBE_DISK_BASE="$WORK_DIR/snowfox-probe"
     elif [[ ! -f "$DISK_FILE" ]]; then
         echo "→ creating $DISK_SIZE qcow2 disk…"
         qemu-img create -f qcow2 "$DISK_FILE" "$DISK_SIZE"
@@ -159,6 +163,11 @@ if [[ "$MODE" == "partman-probe" ]]; then
     for fw in seabios ovmf; do
         FW_ARGS=()
         [[ "$fw" == "ovmf" ]] && { [[ -n "$OVMF" ]] || { echo "skip: no OVMF installed" >&2; continue; }; FW_ARGS=(-bios "$OVMF"); }
+        # Fresh unpartitioned disk for every firmware run.
+        DISK_FILE="${PROBE_DISK_BASE}-${fw}.qcow2"
+        rm -f "$DISK_FILE"
+        echo "→ creating fresh $DISK_SIZE probe disk ($fw)…"
+        qemu-img create -f qcow2 "$DISK_FILE" "$DISK_SIZE" >/dev/null
         LOG_FW="$WORK_DIR/partman-probe-$fw.log"
         echo "→ partman probe ($fw): manual partitioning round-trip on the serial console…"
         if expect "$SCRIPT_DIR/expect-install.exp" \

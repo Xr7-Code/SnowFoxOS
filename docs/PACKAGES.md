@@ -54,13 +54,16 @@ calls of the ISO-path modules
 (`iso-builder/scripts/gen-package-list.sh`, freshness check with
 `--check`). It is never hand-maintained.
 
-The generator additionally appends a small `POOL_ONLY` set of UEFI
-bootloader packages that must be in the pool for d-i's grub-installer
+The generator additionally writes a small `POOL_ONLY` set of UEFI
+bootloader packages to `iso-builder/config/packages.pool.list`, staged
+as `profiles/snowfox.downloads` (so simple-cdd puts them into the ISO
+pool only, without `simple-cdd-profiles` apt-installing them into
+`/target`). They must be in the pool for d-i's grub-installer
 (grub-efi-amd64 → `efibootmgr`, signed images for Secure Boot) but
-must NOT be installed into `/target` by the SnowFox phases
-(`grub-pc` and `grub-efi-amd64` conflict; the preseed keeps
-`pkgsel/include` empty, so list entries stay pool-only and d-i
-installs the right GRUB flavor itself).
+must NOT be installed into `/target` by the SnowFox phases — on BIOS
+installs `grub-installer` fails purging the conflicting `grub-efi`
+packages while `shim-signed` depends on them. The preseed keeps
+`pkgsel/include` empty, so d-i installs the right GRUB flavor itself.
 
 Promoted from recommends to explicit in `lib/base_system.sh`
 (audited against the no-recommends policy, ISO work order §5):

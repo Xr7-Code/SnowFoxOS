@@ -5,13 +5,16 @@
 #### Network & identity
 # Interface selection (Ethernet vs. WLAN) and WLAN credentials stay interactive,
 # exactly like stock Debian — netcfg/choose_interface deliberately NOT preseeded.
+d-i netcfg/get_hostname string snowfox
 d-i netcfg/hostname string snowfox
 d-i netcfg/get_domain string
 
-#### Mirror — silent
-d-i mirror/protocol string http
-d-i mirror/country string auto
-d-i mirror/suite string bookworm
+#### Mirror — no network mirror during install (offline-first ISO)
+# The ISO ships its full package pool on the installation media. Without
+# apt-setup/use_mirror=false, apt-setup runs choose-mirror, which blocks
+# on the "Debian archive mirror hostname" prompt when the guest has no
+# network (observed in the offline CI install test).
+d-i apt-setup/use_mirror boolean false
 
 #### Accounts — passwords asked interactively (never preseed these)
 d-i passwd/root-login boolean true
@@ -23,11 +26,11 @@ d-i clock-setup/ntp boolean true
 
 #### Partitioning — intentionally NOT preseeded: full standard partman UI
 
-#### APT setup — silent
-d-i apt-setup/services-select multiselect security, updates
-d-i apt-setup/contrib boolean true
-d-i apt-setup/non-free boolean true
-d-i apt-setup/non-free-firmware boolean true
+#### APT setup — silent (no network mirror service entries)
+# No mirror is configured, so leaving services security/updates enabled
+# would make the security generator validate security.debian.org and
+# prompt on failure in an offline install.
+d-i apt-setup/services-select multiselect
 d-i apt-setup/enable-source-repositories boolean false
 
 #### Package selection — nothing via tasksel; snowfox late.sh installs the real list
@@ -37,9 +40,13 @@ d-i pkgsel/upgrade select none
 d-i pkgsel/updatedb boolean false
 popularity-contest popularity-contest/participate boolean false
 
-#### Bootloader — silent
+#### Bootloader — no bootdev preseed
+# Do NOT preseed grub-installer/bootdev. "default" makes grub-installer
+# skip its installation-media detection and write GRUB to the first BIOS
+# disk — on a USB install that is the installer stick, where grub-install
+# fails. Left unset, grub-installer picks the disk containing /boot (and
+# asks via its standard "Device for boot loader installation" dialog).
 d-i grub-installer/only_debian boolean true
-d-i grub-installer/bootdev string default
 d-i debian-installer/splash boolean false
 
 #### Finish + handover to SnowFoxOS

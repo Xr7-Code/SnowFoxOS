@@ -1,0 +1,12 @@
+#### SnowFoxOS simple-cdd default profile preseed (source of truth)
+# simple-cdd always includes the "default" profile and resolves its
+# preseed from ./profiles/default.preseed before the stock
+# /usr/share/simple-cdd/profiles/default.preseed. The stock file
+# preseeded netcfg/choose_interface=auto and partman-auto/method=regular,
+# partman-auto/choose_recipe and partman/choose_partition, which skipped
+# the network-interface selection and the entire interactive partman UI
+# (manual partitioning probe / guided flow). Keep only the hook that
+# loads the profile preseed (snowfox.preseed) and profile package list;
+# SnowFoxOS's own answers live in snowfox.preseed.
+
+d-i preseed/early_command string anna-install simple-cdd-profiles

@@ -62,12 +62,18 @@ spawn {*}[lrange $argv $qemu_idx end]
 
 # --- boot phase (shared) -----------------------------------------
 # Press through the isolinux/GRUB prompt, wait for kernel output.
+# The installer kernel runs with `quiet` in the shipped menus, so the
+# first serial lines after ISOLINUX are the d-i init scripts
+# ("Starting system log daemon: ..."); kernel markers only appear on
+# the direct -kernel boot used by the headless install test. Match
+# both, and never consume the first d-i dialog itself (the install /
+# probe driver below matches its title).
 proc wait_for_installer_kernel {} {
     set timeout 420
     expect {
         -re "boot:|GNU/GRUB|GRUB " { send "\r"; exp_continue }
         -re "SeaBIOS" { exp_continue }
-        -re "Loading /linux|Loading initial ramdisk|Linux version" { return }
+        -re "Loading /linux|Loading /install\\.amd/vmlinuz|Loading initial ramdisk|Linux version|Starting system log daemon" { return }
         timeout { puts "BOOT_TIMEOUT"; exit 1 }
         eof     { puts "BOOT_EOF"; exit 1 }
     }
@@ -149,28 +155,44 @@ expect {
 
 # 7. Partitioning: manual probe, otherwise guided entire-disk flow
 if { $mode eq "probe" } {
-    # Manual method: letter-jump to Manual/Manuell (no other entry
-    # starts with m) and open the partman overview.
+    # Manual method: wait for the method dialog body (the title "Partition
+    # disks" is shared with the partition overview), jump to Manual and
+    # activate it.
     expect {
-        -re "Partition disks|Festplatten partitionieren|Partitionierungs" {
-            send "m\r"
+        -re "Partitioning method:" {
+            sleep 2
+            send "m"
+            sleep 1
+            send "\r"
         }
         timeout { puts "DIALOG_TIMEOUT: probe method select"; exit 1 }
     }
     set timeout 300
-    # Overview: select the disk line.
+    # Overview: selection starts on "Guided partitioning". Jump to the
+    # disk entry (newt letter search) and activate it.
     expect {
-        -re "(?i)SCSI|VirtIO|IDE|virtual disk|virtio|/dev/" { send "\r" }
+        -re "overview of your currently configured partitions" {
+            sleep 2
+            send "v"
+            sleep 1
+            send "\r"
+        }
         timeout { puts "DIALOG_TIMEOUT: probe disk select"; exit 1 }
     }
     # On a fresh disk partman offers to create an empty partition table.
+    # Default answer is No; move left to Yes and confirm.
     expect {
-        -re "empty partition table|leere Partitionstabelle" { send "\r" }
+        -re "Create new empty partition table" {
+            sleep 2
+            send "\033\[D"
+            sleep 1
+            send "\r"
+        }
         timeout { puts "DIALOG_TIMEOUT: probe empty partition table"; exit 1 }
     }
     # partman must come back to the overview — the reported "loop".
     expect {
-        -re "(?i)SCSI|VirtIO|IDE|virtual disk|virtio|/dev/" {
+        -re "overview of your currently configured partitions" {
             puts "PARTMAN_PROBE_OK: manual selection round-trip completed"
             send "\001x"
             expect eof
@@ -179,29 +201,37 @@ if { $mode eq "probe" } {
         timeout { puts "PARTMAN_PROBE_FAILED: overview did not return after disk selection"; exit 1 }
     }
 }
+# Guided partitioning with the full interactive partman UI. Each
+# match uses text unique to that dialog's body (the title "Partition
+# disks" is shared by all of them), and keys are paced.
 expect {
-    -re "Partition disks|Festplatten partitionieren|Partitionierungs" {
+    -re "Partitioning method:" {
+        sleep 2
         send "\r"
     }
-    timeout { puts "DIALOG_TIMEOUT: partitioning"; exit 1 }
+    timeout { puts "DIALOG_TIMEOUT: partitioning method"; exit 1 }
 }
 expect {
-    -re "entire disk|gesamte|Guided" { send "\r" }
-    timeout { puts "DIALOG_TIMEOUT: guided method"; exit 1 }
-}
-# select the (only) disk
-expect {
-    -re "(?i)SCSI|VirtIO|IDE|virtual disk|virtio|/dev/" { send "\r" }
+    -re "Select disk to partition:" {
+        sleep 2
+        send "\r"
+    }
     timeout { puts "DIALOG_TIMEOUT: disk select"; exit 1 }
 }
-# all files in one partition
 expect {
-    -re "All files|Alle Dateien" { send "\r" }
+    -re "Partitioning scheme:" {
+        sleep 2
+        send "\r"
+    }
     timeout { puts "DIALOG_TIMEOUT: partition scheme"; exit 1 }
 }
-# finish partitioning
+# partman applies the recipe and returns to the overview with
+# "Finish partitioning and write changes to disk" preselected.
 expect {
-    -re "Finish partitioning|Partitionierung beenden" { send "\r" }
+    -re "overview of your currently configured partitions" {
+        sleep 2
+        send "\r"
+    }
     timeout { puts "DIALOG_TIMEOUT: finish partitioning"; exit 1 }
 }
 # write changes confirm: the default button is "No" — move left to "Yes".
@@ -210,34 +240,18 @@ expect {
 # generic "write ... changes" pattern matched that stale tail still
 # sitting in expect's buffer and fired BEFORE this dialog existed
 # (CI: confirm left unanswered, install hung). Keys are paced because
-# input sent while a dialog is drawing is silently lost. If the dialog
-# re-draws afterwards, the confirm did not take — retry Left+Enter.
+# input sent while a dialog is drawing is silently lost.
 set timeout 300
-set wc_tries 0
 expect {
-    -re "(?i)if you continue|changes listed below|partition tables of the following|write the changes to disks\\?" {
-        incr wc_tries
-        if { $wc_tries > 3 } {
-            puts "DIALOG_TIMEOUT: write changes after 3 attempts"
-            exit 1
-        }
-        puts "WRITE_CHANGES: attempt $wc_tries — Left, Enter"
+    -re "(?i)write the changes to disks\\?|changes listed below" {
         sleep 2
         send "\033\[D"
         sleep 1
         send "\r"
-        set timeout 120
-        exp_continue
     }
-    timeout {
-        if { $wc_tries > 0 } {
-            puts "STEP_OK: write changes confirmed"
-        } else {
-            puts "DIALOG_TIMEOUT: write changes dialog never appeared"
-            exit 1
-        }
-    }
+    timeout { puts "DIALOG_TIMEOUT: write changes dialog never appeared"; exit 1 }
 }
+puts "STEP_OK: write changes confirmed"
 
 # 8. Package mirrors / tasksel stay silent via preseed; the late
 #    command runs install.sh --phase iso-base / iso-gpu / firstboot.
@@ -248,14 +262,44 @@ expect {
 #    apt-setup mirror/security failures and the GRUB loader question.
 set timeout 3600
 expect {
+    # Fatal d-i states: fail fast for diagnostics instead of hanging.
+    # In particular never match the main-menu entry "Install the GRUB boot
+    # loader" with a generic "install the grub" pattern: that retried the
+    # failing step forever once GRUB installation had failed.
+    -re "Installation step failed|Installationsschritt fehlgeschlagen" {
+        puts "INSTALL_STEP_FAILED: see serial log"
+        exit 1
+    }
+    -re "GRUB installation failed|Unable to install GRUB in|package failed to install into /target" {
+        puts "INSTALL_GRUB_FAILED: see serial log"
+        exit 1
+    }
+    -re "Debian archive mirror hostname" {
+        puts "INSTALL_UNEXPECTED_MIRROR_PROMPT: preseed apt-setup/use_mirror=false missing?"
+        exit 1
+    }
     -re "Installation complete|Installation abgeschlossen|Finish the installation|Installation abschlie.en" {
+        sleep 1
         send "\r"
         exp_continue
     }
     -re "(?i)failed to access|cannot (access|reach)|security update|continue without.*(mirror|network)" {
+        sleep 1
         send "\r"; exp_continue
     }
-    -re "(?i)install the grub boot loader|master boot record" {
+    # Standard boot-device selector (bootdev is intentionally not
+    # preseeded). grub-installer detects that the default disk is the
+    # USB install stick, preselects the target disk containing /boot
+    # (grub-installer/bootdev is set before the question is shown), and
+    # asks for confirmation. Just accept the preselected target disk.
+    -re "Device for boot loader installation:" {
+        sleep 2
+        send "\r"; exp_continue
+    }
+    # GRUB confirmation prompt only (match the question body, not the
+    # main-menu entry/title "Install the GRUB boot loader").
+    -re "(?i)install the grub boot loader to your primary drive\\?|master boot record" {
+        sleep 1
         send "\r"; exp_continue
     }
     # safety net: an unanswered partitioning confirm (e.g. after a

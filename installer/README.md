@@ -3,10 +3,18 @@
 This folder contains everything the ISO install needs *at runtime*:
 
 - `preseed/snowfox.preseed` — d-i preseed. Localization
-  (language/country/keyboard) and all passwords stay interactive.
+  (language/country/keyboard), hostname (`snowfox`), and all passwords
+  stay interactive where required; partitioning, network interface and
+  boot-device selection are deliberately NOT preseeded (preseeding
+  `grub-installer/bootdev=default` would write GRUB to the USB install
+  stick instead of the target disk).
   The `late_command` extracts the overlay tarball from
   `/cdrom/simple-cdd/` into `/target/snowfox-install` and runs
   `in-target bash /snowfox-install/late.sh`.
+- `preseed/default.preseed` — overrides simple-cdd's stock default
+  profile preseed (which preseeded interface auto-selection and guided
+  partitioning). It keeps only the early hook that loads the profile
+  preseed (`anna-install simple-cdd-profiles`).
 - `overlay/` — the scripts the `late_command` runs inside the
   target chroot:
   - `late.sh` — orchestrator (user detect, SecureBoot warning,
