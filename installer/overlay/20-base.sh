@@ -18,6 +18,9 @@ REPO="$HERE/repo"
 install -d -m 0755 /opt
 rm -rf /opt/snowfox-src
 cp -a "$REPO" /opt/snowfox-src
+# Defensive: install.sh refuses to run unless the tree is root-owned and
+# not group/world-writable. Do not rely on the tarball's archived owner.
+chown -R root:root /opt/snowfox-src
 chmod -R go-w /opt/snowfox-src
 echo "[20] repo snapshot at /opt/snowfox-src"
 

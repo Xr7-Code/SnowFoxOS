@@ -70,6 +70,9 @@ run_step() {
     else
         local rc=$?
         echo "[late] ✗ $script (exit $rc)"
+        # Sub-scripts log to $LOG only; surface the cause in the d-i log.
+        echo "[late] --- last lines of $LOG ---"
+        tail -n 40 "$LOG" || true
         return $rc
     fi
 }

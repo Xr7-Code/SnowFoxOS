@@ -67,6 +67,13 @@ done
 
 # --- pack ------------------------------------------------------
 rm -f "$TARBALL"
-tar -czf "$TARBALL" -C "$OVERLAY_CONTENT" .
+# Ownership MUST be root:root. The installer extracts this tarball as
+# root, and root extraction restores the archived uid/gid. Without
+# --owner/--group the files keep the uid of whoever ran the build
+# (e.g. 1000 = the user created by d-i), and install.sh's _owner_check
+# then refuses to run ("owned by '<user>', not root") -> 20-base.sh
+# fails -> late.sh exits 1.
+tar --owner=0 --group=0 --numeric-owner --sort=name \
+    -czf "$TARBALL" -C "$OVERLAY_CONTENT" .
 
 ib_ok "overlay tarball: $TARBALL ($(du -h "$TARBALL" | cut -f1), version $VERSION)"

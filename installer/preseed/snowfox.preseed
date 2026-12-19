@@ -47,6 +47,15 @@ popularity-contest popularity-contest/participate boolean false
 # fails. Left unset, grub-installer picks the disk containing /boot (and
 # asks via its standard "Device for boot loader installation" dialog).
 d-i grub-installer/only_debian boolean true
+
+# UEFI: do not depend on NVRAM writes. Some firmwares/VMs refuse efivarfs
+# writes ("failed to register the EFI boot entry"), which aborts
+# `grub-install dummy`. Install to the removable path
+# (EFI/BOOT/BOOTX64.EFI) instead and skip the NVRAM boot entry.
+d-i grub-installer/force-efi-extra-removable boolean true
+d-i grub-installer/update-nvram boolean false
+grub-efi-amd64 grub2/force_efi_extra_removable boolean true
+grub-efi-amd64 grub2/update_nvram boolean false
 d-i debian-installer/splash boolean false
 
 #### Finish + handover to SnowFoxOS
