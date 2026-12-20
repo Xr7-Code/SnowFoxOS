@@ -92,7 +92,10 @@ cmd_update() {
         if [[ -d "$src_dir/.git" ]]; then
             local pull_out
             info "git pull (source update)"
-            if pull_out=$(git -C "$src_dir" pull --ff-only 2>&1); then
+            local _repo_owner _git=(git)
+            _repo_owner="$(stat -c %U "$src_dir" 2>/dev/null || echo root)"
+            [[ "$_repo_owner" != "root" ]] && _git=(runuser -u "$_repo_owner" -- git)
+            if pull_out=$("${_git[@]}" -C "$src_dir" pull --ff-only 2>&1); then
                 [[ "$pull_out" == *"Already up to date"* ]] || info "$pull_out"
                 ok "git pull successful"
             else

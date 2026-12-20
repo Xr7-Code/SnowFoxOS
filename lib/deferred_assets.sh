@@ -27,6 +27,7 @@ fi
 
 install_fastfetch
 install_snowfox_browser
+install_user_repo
 install_bibata
 install_nerd_font
 install_papirus_folders

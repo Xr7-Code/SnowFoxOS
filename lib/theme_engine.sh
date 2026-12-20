@@ -1126,6 +1126,67 @@ EOF
 #  theme_apply & theme_reset
 # ============================================================
 
+# ------------------------------------------------------------
+#  SnowFox Browser (.deb): userChrome.css / userContent.css
+#  The packaged files are written for nightfox; the engine swaps those seven
+#  hex colors for the active theme's palette. Light themes also get a managed
+#  block in user.js that turns the dark-mode prefs off. The browser reads both
+#  at startup, so a running instance needs a restart.
+# ------------------------------------------------------------
+_render_snowfox_browser() {
+    local name="${1:-nightfox}"
+    local share=/usr/share/snowfox-browser
+    [[ -f "$share/chrome/userChrome.css" ]] || return 0
+
+    local prof="${TARGET_HOME:-$HOME}/.config/snowfox-browser/profile"
+    local chrome="$prof/chrome" f tmp
+    mkdir -p "$chrome"
+    # Same first-run init as the browser wrapper (it only checks user.js)
+    [[ -f "$prof/user.js" ]] || cp "$share/user.js" "$prof/user.js"
+
+    local sedexp=(
+        -e "s/#15161A/@@BG@@/Ig"      -e "s/#1E2028/@@BG2@@/Ig"
+        -e "s/#E5E9F0/@@FG@@/Ig"      -e "s/#8A919E/@@DIM@@/Ig"
+        -e "s/#9B59B6/@@AC@@/Ig"      -e "s/#6C3483/@@AC2@@/Ig"
+        -e "s/#B07CC6/@@AC3@@/Ig"
+        -e "s/^ \* Theme: .*/ * Theme: ${name}/"
+        -e "s/@@BG@@/${THEME_BG}/g"   -e "s/@@BG2@@/${THEME_BG2}/g"
+        -e "s/@@FG@@/${THEME_FG}/g"   -e "s/@@DIM@@/${THEME_FG_DIM}/g"
+        -e "s/@@AC@@/${THEME_ACCENT}/g" -e "s/@@AC2@@/${THEME_ACCENT2}/g"
+        -e "s/@@AC3@@/${THEME_ACCENT3}/g"
+    )
+    for f in userChrome.css userContent.css; do
+        # never overwrite a file the user has taken over (header removed)
+        if [[ -f "$chrome/$f" ]] && ! head -n1 "$chrome/$f" | grep -q "SnowFoxOS Browser"; then
+            continue
+        fi
+        tmp="$(mktemp)"
+        sed "${sedexp[@]}" "$share/chrome/$f" > "$tmp" && cat "$tmp" > "$chrome/$f"
+        rm -f "$tmp"
+    done
+
+    # user.js: managed light-mode block (dark is the packaged default)
+    sed -i '/^\/\/ BEGIN SNOWFOX THEME/,/^\/\/ END SNOWFOX THEME/d' "$prof/user.js"
+    if [[ "${THEME_DARK:-true}" == "false" ]]; then
+        cat >> "$prof/user.js" <<'JSEOF'
+// BEGIN SNOWFOX THEME (managed by snowfox theme — do not edit)
+user_pref("ui.systemUsesDarkTheme", 0);
+user_pref("browser.theme.content-theme", 1);
+user_pref("browser.theme.toolbar-theme", 1);
+user_pref("layout.css.prefers-color-scheme.content-override", 1);
+user_pref("devtools.theme", "light");
+user_pref("reader.color_scheme", "light");
+user_pref("pdfjs.viewerCssTheme", 1);
+// END SNOWFOX THEME
+JSEOF
+    fi
+    # files written as root (first boot) must belong to the user
+    if [[ $EUID -eq 0 && -n "${TARGET_USER:-}" ]]; then
+        chown -R "$TARGET_USER:$TARGET_USER" "${TARGET_HOME}/.config/snowfox-browser" 2>/dev/null || true
+    fi
+    return 0
+}
+
 theme_apply() {
     local name="$1"
     local file="$THEME_DIR/${name}.theme"
@@ -1135,6 +1196,7 @@ theme_apply() {
     fi
     theme_load "$file" || return 1
     theme_render_all
+    _render_snowfox_browser "$name" || true
 
     # Apply Papirus folder color if the tool is installed
     # (system-wide icon theme => needs root; papirus-folders calls sudo itself)

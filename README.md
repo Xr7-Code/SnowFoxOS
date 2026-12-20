@@ -186,8 +186,8 @@ For comparison (community benchmarks, `free -h` `used` value — not directly co
 - **Rofi** — app launcher with SnowFox theme
 - **Kitty** — GPU-accelerated terminal with SnowFox color palette, JetBrainsMono Nerd Font
 - **picom** — compositor with rounded corners and soft shadows. No transparency anywhere — design rule.
-- **SnowFox Browser** — own `.deb` ([SnowFox-Browser](https://github.com/Xr7-Code/SnowFox-Browser)): separate Firefox ESR profile with nightfox theme, vertical tabs, uBlock Origin; fetched checksum-verified (bundled in the ISO)
-- **Firefox ESR** — default browser. Alternatives (Chromium, LibreWolf, Brave, qutebrowser, Zen) via `snowfox stash`; Zen is a manual AppImage
+- **SnowFox Browser** — default browser, own `.deb` ([SnowFox-Browser](https://github.com/Xr7-Code/SnowFox-Browser)): separate Firefox ESR profile with nightfox theme, vertical tabs, uBlock Origin; fetched checksum-verified (bundled in the ISO)
+- **Firefox ESR** — runs underneath SnowFox Browser; plain `firefox-esr` stays available. Alternatives (Chromium, LibreWolf, Brave, qutebrowser, Zen) via `snowfox stash`; Zen is a manual AppImage
 - **PipeWire** — modern audio stack with WirePlumber
 - **Dunst** — notification daemon, themed to the active palette
 - **Theme engine** — 8 core color tokens, everything else derived. `snowfox theme <name>` renders all configs in-place. Three bundled themes: nightfox, dayfox, mono.

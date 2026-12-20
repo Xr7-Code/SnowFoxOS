@@ -84,11 +84,60 @@ install_snowfox_browser() {
     if DEBIAN_FRONTEND=noninteractive apt-get install -y "$deb" >/dev/null 2>&1 \
        || dpkg -i "$deb" >/dev/null 2>&1; then
         success "SnowFox Browser installed"; _undefer snowfox-browser
+        snowfox_set_default_browser
     else
         warn "SnowFox Browser .deb failed to install (firefox-esr missing?) — will retry at first boot"
         _defer snowfox-browser
     fi
     rm -f "$deb"
+}
+
+# ~/SnowFoxOS: 'snowfox up' looks for its sources there (git pull, then copies
+# cli/lib/configs into the system). The offline installer cannot clone, so it
+# leaves a snapshot of the ISO's source (marked) and the first boot swaps it
+# for a real git clone as soon as the network is up.
+SNOWFOX_REPO_URL="https://github.com/Xr7-Code/SnowFoxOS.git"
+
+install_user_repo() {
+    [[ -n "${TARGET_USER:-}" && -n "${TARGET_HOME:-}" ]] || return 0
+    local dir="$TARGET_HOME/SnowFoxOS"
+    if [[ -d "$dir/.git" ]]; then _undefer user-repo; return 0; fi
+
+    if [[ ! -e "$dir" && -d /opt/snowfox-src ]]; then
+        cp -a /opt/snowfox-src "$dir" && touch "$dir/.snowfox-snapshot" \
+            && chown -R "$TARGET_USER:$TARGET_USER" "$dir"
+        info "Source snapshot placed in $dir"
+    fi
+    # A directory the user made themselves is never replaced.
+    if [[ -e "$dir" && ! -f "$dir/.snowfox-snapshot" ]]; then
+        _undefer user-repo; return 0
+    fi
+
+    if [[ "${SNOWFOX_PHASE:-full}" != "full" && "${SNOWFOX_NETWORK:-online}" == "offline" ]]; then
+        _defer user-repo; return 0
+    fi
+    local tmp="$dir.clone.$$"
+    if runuser -u "$TARGET_USER" -- timeout 180 git clone --depth 1 "$SNOWFOX_REPO_URL" "$tmp" \
+            </dev/null >/dev/null 2>&1; then
+        rm -rf "$dir"; mv "$tmp" "$dir"
+        success "SnowFoxOS repository cloned to $dir"
+        _undefer user-repo
+    else
+        rm -rf "$tmp"
+        warn "git clone failed — $dir stays a snapshot, retry at next first boot"
+        _defer user-repo
+    fi
+}
+
+# Make SnowFox Browser the default for web links/pages in the user's mimeapps.
+snowfox_set_default_browser() {
+    [[ -n "${TARGET_HOME:-}" ]] || return 0
+    local f="$TARGET_HOME/.config/mimeapps.list" tmp
+    [[ -f "$f" ]] || return 0
+    tmp="$(mktemp)"
+    sed -E 's#^((x-scheme-handler/https?|text/html|application/xhtml\+xml|application/pdf)=)firefox-esr\.desktop#\1snowfox-browser.desktop#' \
+        "$f" > "$tmp" && cat "$tmp" > "$f"
+    rm -f "$tmp"
 }
 
 install_bibata() {

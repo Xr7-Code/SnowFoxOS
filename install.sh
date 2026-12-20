@@ -133,7 +133,7 @@ fi
 install_chroot_systemctl_shim
 
 # ── Defaults for MIME-related module variables ────────────
-export DEFAULT_BROWSER_DESKTOP="firefox-esr.desktop"
+export DEFAULT_BROWSER_DESKTOP="snowfox-browser.desktop"
 export DEFAULT_EDITOR_DESKTOP="geany.desktop"
 export DEFAULT_FM_DESKTOP="pcmanfm.desktop"
 

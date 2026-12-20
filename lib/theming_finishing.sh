@@ -285,6 +285,10 @@ fi
 
 DEFAULT_EDITOR_DESKTOP="geany.desktop"
 DEFAULT_FM_DESKTOP="pcmanfm.desktop"
+# SnowFox Browser is the default; fall back to Firefox ESR if its .deb is
+# not installed yet (it is switched over once it gets installed).
+[[ -f "/usr/share/applications/${DEFAULT_BROWSER_DESKTOP:-snowfox-browser.desktop}" ]] \
+    || DEFAULT_BROWSER_DESKTOP="firefox-esr.desktop"
 cat > "$CONFIG_DIR/mimeapps.list" <<MEOF
 [Default Applications]
 inode/directory=$DEFAULT_FM_DESKTOP
@@ -328,3 +332,7 @@ done
 
 update-initramfs -u 2>/dev/null || true
 success "initramfs updated"
+
+# Source snapshot in ~/SnowFoxOS (real clone follows at first boot)
+source "$SCRIPT_DIR/lib/assets.sh"
+install_user_repo || true
