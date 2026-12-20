@@ -18,6 +18,12 @@ fi
 
 cmd_theme() {
     local sub="${1:-}"; shift || true
+    # Themes live in the user's ~/.config. Under sudo $HOME is /root (no
+    # themes there) and rendered files would end up owned by root.
+    if [[ $EUID -eq 0 && -n "${SUDO_USER:-}" && -z "${TARGET_HOME:-}" ]]; then
+        err "run 'snowfox theme' as your normal user, without sudo (the icon step asks for sudo itself)"
+        return "${SNOWFOX_EXIT_ERROR:-1}"
+    fi
     case "$sub" in
         ""|list)    _theme_list ;;
         show)       _theme_show "${1:-}" ;;

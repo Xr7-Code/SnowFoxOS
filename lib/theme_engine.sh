@@ -1137,11 +1137,26 @@ theme_apply() {
     theme_render_all
 
     # Apply Papirus folder color if the tool is installed
+    # (system-wide icon theme => needs root; papirus-folders calls sudo itself)
     if command -v papirus-folders >/dev/null 2>&1; then
-        # No stdin + timeout: papirus-folders may call sudo, and an unseen
-        # password prompt must not hang the whole theme apply.
-        timeout 60 papirus-folders -t "$THEME_ICON_THEME" -C "$THEME_ICON_COLOR" -u \
-            </dev/null >/dev/null 2>&1 || true
+        local _pf_ok=false
+        if [[ $EUID -eq 0 ]] || sudo -n true 2>/dev/null; then
+            _pf_ok=true                       # no password needed
+        elif [[ -t 0 && -t 2 ]]; then
+            # Interactive terminal: ask for the sudo password once, in the
+            # foreground, instead of letting sudo stall in the background.
+            echo "[snowfox] icon folder color needs sudo (Papirus is system-wide)" >&2
+            sudo -v && _pf_ok=true
+        fi
+        if $_pf_ok; then
+            # --foreground: timeout must not move the command into a background
+            # process group (a sudo prompt there stops forever on SIGTTIN).
+            timeout --foreground -k 3 60 papirus-folders \
+                -t "$THEME_ICON_THEME" -C "$THEME_ICON_COLOR" -u \
+                </dev/null >/dev/null 2>&1 || true
+        else
+            echo "[snowfox] skipped icon folder color (no sudo available): sudo papirus-folders -t $THEME_ICON_THEME -C $THEME_ICON_COLOR -u" >&2
+        fi
     fi
 
     local sel="${TARGET_HOME:-$HOME}/.config/snowfox/theme"
