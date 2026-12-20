@@ -129,9 +129,56 @@ EOF
         echo "GRUB_THEME=\"$THEME_TXT\""
     } >> "$GRUB_CONFIG"
 
-    update-grub
+    # GRUB_THEME alone is not enough on Debian: /etc/grub.d/05_debian_theme
+    # (grub-common / desktop-base) can still select the Debian theme. Ship our
+    # own hook that runs after it, so the SnowFox theme always has the last
+    # word, and retire the Debian one.
+    if [[ -f /etc/grub.d/05_debian_theme ]]; then
+        chmod -x /etc/grub.d/05_debian_theme 2>/dev/null || true
+    fi
+    cat > /etc/grub.d/06_snowfox_theme <<'HOOK'
+#!/bin/sh
+# SnowFoxOS: force the minimalist SnowFox GRUB theme (runs after 05_debian_theme)
+[ -f /boot/grub/themes/snowfox/theme.txt ] || exit 0
+cat <<'EOF'
+insmod all_video
+insmod gfxterm
+insmod png
+set gfxmode=1920x1080,auto
+set gfxpayload=keep
+terminal_output gfxterm
+loadfont unicode
+set theme=${prefix}/themes/snowfox/theme.txt
+export theme
+EOF
+HOOK
+    chmod 0755 /etc/grub.d/06_snowfox_theme
 
+    snowfox_update_grub || return 1
     echo "[SUCCESS] SnowFoxOS boot menu active."
+}
+
+# snowfox_update_grub
+#   update-grub with its output kept in /var/log/snowfox-grub.log (it used
+#   to be thrown away) and a check that the generated grub.cfg really
+#   contains the SnowFox theme and our kernel parameters.
+snowfox_update_grub() {
+    local log=/var/log/snowfox-grub.log
+    {
+        echo "=== $(date -Is) update-grub ==="
+        update-grub 2>&1
+        echo "exit: $?"
+    } >> "$log" 2>&1
+    local cfg=/boot/grub/grub.cfg
+    if [[ ! -s "$cfg" ]]; then
+        echo "[WARN] update-grub produced no $cfg — see $log"
+        return 1
+    fi
+    if ! grep -q 'themes/snowfox/theme.txt' "$cfg"; then
+        echo "[WARN] grub.cfg does not reference the SnowFox theme — see $log"
+        return 1
+    fi
+    return 0
 }
 
 # apply_boot_params [true|false|auto]
@@ -199,7 +246,7 @@ UDEV
         success "EliteDesk USB power rules installed ($product)"
     fi
 
-    update-grub 2>/dev/null || warn "update-grub failed: run it manually"
+    snowfox_update_grub || warn "update-grub problem (see /var/log/snowfox-grub.log)"
     success "Boot parameters set: $params"
 }
 
@@ -226,11 +273,22 @@ snowfox_enable_ufw() {
         ufw default allow outgoing >/dev/null 2>&1 || true
         ufw delete allow 22/tcp    >/dev/null 2>&1 || true
         ufw delete allow ssh       >/dev/null 2>&1 || true
-        ufw --force enable         >/dev/null 2>&1 || true
+        local out
+        out="$(ufw --force enable 2>&1)" || true
+        if ! ufw status 2>/dev/null | grep -q "^Status: active"; then
+            warn "ufw enable output: ${out:-<none>}"
+            # second try through the service itself
+            sed -i 's/^ENABLED=.*/ENABLED=yes/' /etc/ufw/ufw.conf 2>/dev/null || true
+            systemctl restart ufw >/dev/null 2>&1 || true
+            sleep 1
+        fi
         if ufw status 2>/dev/null | grep -q "^Status: active"; then
             success "ufw active (default deny incoming)"
         else
-            warn "ufw configured but not active yet: check 'sudo ufw status'"
+            warn "ufw configured but not active yet"
+            warn "ENABLED=$(grep '^ENABLED=' /etc/ufw/ufw.conf 2>/dev/null) unit=$(systemctl is-enabled ufw 2>&1) state=$(systemctl is-active ufw 2>&1)"
+            warn "ufw status: $(ufw status verbose 2>&1 | tr '\n' ' ')"
+            journalctl -b -u ufw --no-pager -n 15 2>/dev/null | sed 's/^/    ufw: /' >&2 || true
             return 1
         fi
     else

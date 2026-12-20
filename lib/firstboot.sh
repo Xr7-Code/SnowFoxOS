@@ -67,7 +67,10 @@ _grub_ok() {
     [[ -f /etc/default/grub ]] || return 0
     grep -q 'GRUB_THEME=.*snowfox' /etc/default/grub \
         && grep -q 'splash' /etc/default/grub \
-        && grep -q 'usbcore.autosuspend=-1' /etc/default/grub
+        && grep -q 'usbcore.autosuspend=-1' /etc/default/grub \
+        && [[ -x /etc/grub.d/06_snowfox_theme ]] \
+        && grep -q 'themes/snowfox/theme.txt' /boot/grub/grub.cfg 2>/dev/null \
+        && grep -q 'usbcore.autosuspend=-1' /boot/grub/grub.cfg 2>/dev/null
 }
 if ! _grub_ok; then
     warn "SnowFox boot configuration incomplete — re-applying"
