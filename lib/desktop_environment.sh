@@ -110,7 +110,6 @@ fi
 cat > "$TARGET_HOME/.xinitrc" <<'EOF'
 #!/bin/sh
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/games:/usr/games
-export GTK_THEME=Arc-Dark
 export QT_QPA_PLATFORMTHEME=qt5ct
 export QT_STYLE_OVERRIDE=gtk2
 export QT_AUTO_SCREEN_SCALE_FACTOR=0

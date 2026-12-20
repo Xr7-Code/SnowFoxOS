@@ -102,6 +102,12 @@ theme_load() {
     if [[ -z "${THEME_ICON_THEME:-}" ]]; then THEME_ICON_THEME="Papirus-Dark"; fi
     if [[ -z "${THEME_GTK_THEME:-}" ]];  then THEME_GTK_THEME="Arc-Dark"; fi
     if [[ -z "${THEME_GTK_CURSOR:-}" ]]; then THEME_GTK_CURSOR="Bibata-Modern-Classic"; fi
+    # Light themes must not use the dark GTK/icon variants: Arc-Dark and
+    # Papirus-Dark draw white text and icons, invisible on a light surface.
+    if [[ "${THEME_DARK}" == "false" ]]; then
+        [[ "$THEME_GTK_THEME"  == "Arc-Dark"     ]] && THEME_GTK_THEME="Arc"
+        [[ "$THEME_ICON_THEME" == "Papirus-Dark" ]] && THEME_ICON_THEME="Papirus-Light"
+    fi
     export THEME_ICON_COLOR THEME_ICON_THEME THEME_GTK_THEME THEME_GTK_CURSOR
 }
 
@@ -1074,6 +1080,21 @@ style "snowfox-menus" = "snowfox-colors" {
     }
 }
 
+# Entries of a menu bar sit on the bar's background, not on the colored menu
+# surface: text must contrast with THEME_BG, not with THEME_BG_HOVER.
+style "snowfox-menubar-items" = "snowfox-colors" {
+    bg[NORMAL]        = "${THEME_BG}"
+    bg[PRELIGHT]      = "${THEME_ACCENT}"
+    bg[SELECTED]      = "${THEME_ACCENT}"
+    bg[ACTIVE]        = "${THEME_ACCENT}"
+    fg[NORMAL]        = "${THEME_FG}"
+    fg[PRELIGHT]      = "${THEME_ACCENT_FG}"
+    fg[SELECTED]      = "${THEME_ACCENT_FG}"
+    fg[ACTIVE]        = "${THEME_ACCENT_FG}"
+    fg[INSENSITIVE]   = "${THEME_FG_DIM}"
+    text[NORMAL]      = "${THEME_FG}"
+}
+
 style "snowfox-tooltip" = "snowfox-colors" {
     bg[NORMAL]        = "${THEME_TOOLTIP_BG}"
     fg[NORMAL]        = "${THEME_ACCENT3_FG}"
@@ -1097,6 +1118,7 @@ widget_class "*FmDirTreeView*"       style:highest "snowfox-sidebar"
 class "GtkPaned"                     style:highest "snowfox-separator"
 widget_class "*<GtkMenu>*"           style:highest "snowfox-menus"
 widget_class "*<GtkMenuItem>*"       style:highest "snowfox-menus"
+widget_class "*<GtkMenuBar>*"        style:highest "snowfox-menubar-items"
 widget "gtk-tooltip*"                style "snowfox-tooltip"
 widget "gtk-tooltips*"               style "snowfox-tooltip"
 EOF
@@ -1224,6 +1246,25 @@ theme_apply() {
     local sel="${TARGET_HOME:-$HOME}/.config/snowfox/theme"
     mkdir -p "$(dirname "$sel")"
     printf '%s\n' "$name" > "$sel"
+
+    # Older installs export GTK_THEME=Arc-Dark from ~/.xinitrc. That variable
+    # beats settings.ini and XSETTINGS, so GTK3 apps stayed dark in light
+    # themes. Remove it (a running session needs one re-login).
+    local _xi="${TARGET_HOME:-$HOME}/.xinitrc" _xt
+    if [[ -f "$_xi" ]] && grep -q '^export GTK_THEME=' "$_xi"; then
+        _xt="$(mktemp)"
+        grep -v '^export GTK_THEME=' "$_xi" > "$_xt" && cat "$_xt" > "$_xi"
+        rm -f "$_xt"
+    fi
+
+    # GNOME-style settings (libadwaita, portals, Geany/GTK3 via dconf)
+    if [[ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]] && command -v gsettings >/dev/null 2>&1; then
+        local _cs="prefer-dark"
+        [[ "${THEME_DARK}" == "false" ]] && _cs="prefer-light"
+        timeout 5 gsettings set org.gnome.desktop.interface color-scheme "$_cs" </dev/null >/dev/null 2>&1 || true
+        timeout 5 gsettings set org.gnome.desktop.interface gtk-theme "$THEME_GTK_THEME" </dev/null >/dev/null 2>&1 || true
+        timeout 5 gsettings set org.gnome.desktop.interface icon-theme "$THEME_ICON_THEME" </dev/null >/dev/null 2>&1 || true
+    fi
 
     # Reload running components so the theme takes effect immediately.
     if command -v pkill >/dev/null 2>&1; then

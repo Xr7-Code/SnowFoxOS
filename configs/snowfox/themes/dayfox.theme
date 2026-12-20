@@ -12,7 +12,7 @@ fg_dim       = #6B6F78
 
 # Icon theme
 icon_color   = orange
-icon_theme   = Papirus-Dark
+icon_theme   = Papirus-Light
 
 term.color0  = #3B4252
 term.color1  = #A63D3D
