@@ -265,5 +265,3 @@ documented in the generator and in `docs/PACKAGES.md`:
 - NVIDIA CUDA-repo packages (network-only path)
 - `vlc`, `gimp`, `codium`, `onlyoffice-desktopeditors`, `yt-dlp`, `nodejs`,
   `gum` (interactive/full-phase optional; installed later via `snowfox stash`)
-- no i386 packages in the pool (multiarch gets enabled in step 1; 32-bit
-  libs arrive later via network for Steam)

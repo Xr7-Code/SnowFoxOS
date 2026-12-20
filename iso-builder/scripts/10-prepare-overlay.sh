@@ -76,6 +76,7 @@ bundle_assets() {
     source "$REPO_ROOT/lib/checksums.sh"
 
     local -a entries=(
+        "https://github.com/Xr7-Code/SnowFox-Browser/releases/download/v${SNOWFOX_BROWSER_VERSION}/snowfox-browser_${SNOWFOX_BROWSER_VERSION}_amd64.deb|${CHECKSUM_SNOWFOX_BROWSER}"
         "https://github.com/fastfetch-cli/fastfetch/releases/download/${FASTFETCH_VERSION}/fastfetch-linux-amd64.deb|${CHECKSUM_FASTFETCH}"
         "https://github.com/ful1e5/Bibata_Cursor/releases/download/${BIBATA_VERSION}/Bibata-Modern-Classic.tar.xz|${CHECKSUM_BIBATA}"
         "https://github.com/ryanoasis/nerd-fonts/releases/download/${NERD_VERSION}/JetBrainsMono.zip|${CHECKSUM_JETBRAINSMONO}"

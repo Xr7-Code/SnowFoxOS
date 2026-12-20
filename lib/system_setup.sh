@@ -70,58 +70,39 @@ set_grub_theme() {
     THEME_DIR="/boot/grub/themes/snowfox"
     GRUB_CONFIG="/etc/default/grub"
     THEME_TXT="$THEME_DIR/theme.txt"
-    local brand="$SCRIPT_DIR/iso-builder/config/branding/snowfox-theme"
-
     mkdir -p "$THEME_DIR"
 
-    # Branding: same nightfox background as the installer's boot menu,
-    # plus the fox head above the menu. All optional: a missing asset
-    # only drops that element, the menu stays usable.
-    local bg_line='desktop-color: "#15161A"'
-    if [[ -f "$brand/background.png" ]]; then
-        install -m 0644 "$brand/background.png" "$THEME_DIR/background.png"
-        bg_line='desktop-image: "background.png"
-desktop-color: "#15161A"'
-    fi
-    local logo_block=""
-    if [[ -f "$SCRIPT_DIR/assets/snowfoxos-fox-symmetric-head.png" ]] \
-       && command -v convert >/dev/null 2>&1 \
-       && convert "$SCRIPT_DIR/assets/snowfoxos-fox-symmetric-head.png" \
-              -background none -resize 128x128 "$THEME_DIR/logo.png" 2>/dev/null; then
-        logo_block='+ image {
-  file = "logo.png"
-  left = 50%-64
-  top = 12%
-}'
-    fi
-
+    # The classic SnowFoxOS minimalist theme (unchanged since v3):
+    # black screen, grey menu, white selection.
     cat << EOF > "$THEME_TXT"
-# SnowFoxOS v${version} GRUB theme (nightfox: dark base, purple accent)
-${bg_line}
-title-text: ""
-title-color: "#9B59B6"
-
-${logo_block}
+# SnowFoxOS v${version} Minimalist GRUB Theme
+desktop-color: "#000000"
 
 + boot_menu {
-  left = 30%
-  top = 35%
-  width = 40%
-  height = 45%
-  item_color = "#E5E9F0"
-  selected_item_color = "#9B59B6"
-  item_height = 28
+  left = 33%
+  top = 33%
+  width = 34%
+  height = 34%
+
+  border_width = 0
+  background_color = "#000000"
+
+  item_color = "#888888"
+  selected_item_color = "#FFFFFF"
+  selected_item_bg_color = "#111111"
+
+  item_height = 24
   item_spacing = 6
   scrollbar = false
 }
 
 + label {
   left = 0
-  top = 93%
+  top = 95%
   width = 100%
   align = "center"
-  text = "SnowFoxOS v${version}"
-  color = "#8A919E"
+  text = "SnowFoxOS v${version}  |  Use arrow keys"
+  color = "#555555"
 }
 EOF
 
@@ -254,5 +235,33 @@ snowfox_enable_ufw() {
         fi
     else
         success "ufw configured; it starts with the first boot"
+    fi
+}
+
+# ensure_debian_sources
+#   The offline ISO installer (apt-setup/use_mirror=false) leaves only a
+#   "deb cdrom:" source behind, so apt could never install or update
+#   anything on the finished system. Once we are online, add the official
+#   Debian mirror (idempotent) and retire the cdrom entry.
+ensure_debian_sources() {
+    if grep -rqsE '^[[:space:]]*deb[[:space:]]+(\[[^]]*\][[:space:]]+)?https?://[^[:space:]]*debian' \
+            /etc/apt/sources.list /etc/apt/sources.list.d/ 2>/dev/null; then
+        return 0
+    fi
+    [[ -d /etc/apt ]] || return 1
+    info "Adding the Debian mirror to APT (installer left only the cdrom source)"
+    install -d -m 0755 /etc/apt/sources.list.d
+    cat > /etc/apt/sources.list.d/snowfox-debian.list <<'EOF'
+deb http://deb.debian.org/debian/ bookworm main contrib non-free non-free-firmware
+deb http://security.debian.org/debian-security bookworm-security main contrib non-free non-free-firmware
+deb http://deb.debian.org/debian/ bookworm-updates main contrib non-free non-free-firmware
+EOF
+    [[ -f /etc/apt/sources.list ]] && sed -i 's/^deb cdrom:/# deb cdrom:/' /etc/apt/sources.list
+    wait_apt
+    if timeout 180 apt-get update -qq; then
+        success "APT sources: Debian mirror active"
+    else
+        warn "apt-get update failed after adding the Debian mirror"
+        return 1
     fi
 }

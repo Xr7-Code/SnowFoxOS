@@ -20,7 +20,13 @@ if [[ "${SNOWFOX_NETWORK:-online}" == "offline" ]] && [[ ! -d "$SNOWFOX_ASSET_CA
     return 75 2>/dev/null || exit 75
 fi
 
+# The installer had no mirror: give apt one before anything needs it.
+if [[ "${SNOWFOX_NETWORK:-online}" != "offline" ]] && declare -F ensure_debian_sources >/dev/null; then
+    ensure_debian_sources || true
+fi
+
 install_fastfetch
+install_snowfox_browser
 install_bibata
 install_nerd_font
 install_papirus_folders

@@ -49,7 +49,8 @@ done
 #                           pool — decisive for the 1.3 GB budget.
 #   clang-19 lld-19         not in bookworm; kernel_drivers.sh falls
 #                           back to clang/lld
-#   cuda-drivers-580, nvidia-vulkan-icd, libnvidia-encode1
+#   nvidia-detect           non-free, only needed at first boot (GPU step,
+#                           network): picks the hardware-specific driver
 #                           NVIDIA CUDA repo only (network-only path)
 #   vlc gimp codium onlyoffice-desktopeditors
 #                           ask_install defaults to "no"; installed
@@ -58,7 +59,7 @@ done
 #                           them on the ISO path)
 #   bookworm-backports      suite name from a `-t` argument, not a
 #                           package
-EXCLUDE_RE='^(linux-xanmod-lts-x64v3|clang|lld|llvm|clang-19|lld-19|cuda-drivers-580|nvidia-vulkan-icd|libnvidia-encode1|vlc|gimp|codium|onlyoffice-desktopeditors|yt-dlp|nodejs|gum|bookworm-backports)$'
+EXCLUDE_RE='^(linux-xanmod-lts-x64v3|clang|lld|llvm|clang-19|lld-19|nvidia-detect|vlc|gimp|codium|onlyoffice-desktopeditors|yt-dlp|nodejs|gum|bookworm-backports)$'
 
 # Package names never contain quotes or shell punctuation. Any line
 # carrying a double quote therefore belongs to log/warn text, not to

@@ -66,6 +66,31 @@ install_fastfetch() {
     fi
 }
 
+install_snowfox_browser() {
+    if dpkg -s snowfox-browser >/dev/null 2>&1; then
+        _undefer snowfox-browser; return 0
+    fi
+    local url="https://github.com/Xr7-Code/SnowFox-Browser/releases/download/v${SNOWFOX_BROWSER_VERSION}/snowfox-browser_${SNOWFOX_BROWSER_VERSION}_amd64.deb"
+    local deb="/tmp/snowfox-browser.deb"
+    if ! _asset_obtainable "$url"; then
+        warn "SnowFox Browser: offline and not bundled — deferred to first boot"
+        _defer snowfox-browser; return 0
+    fi
+    if ! _fetch_verified "$url" "$deb" "$CHECKSUM_SNOWFOX_BROWSER" "snowfox-browser"; then
+        _defer snowfox-browser; return 0
+    fi
+    # The package depends on firefox-esr: apt resolves it from the ISO pool
+    # (already installed) or the network; dpkg is the fallback.
+    if DEBIAN_FRONTEND=noninteractive apt-get install -y "$deb" >/dev/null 2>&1 \
+       || dpkg -i "$deb" >/dev/null 2>&1; then
+        success "SnowFox Browser installed"; _undefer snowfox-browser
+    else
+        warn "SnowFox Browser .deb failed to install (firefox-esr missing?) — will retry at first boot"
+        _defer snowfox-browser
+    fi
+    rm -f "$deb"
+}
+
 install_bibata() {
     if [[ -d /usr/share/icons/Bibata-Modern-Classic ]]; then
         _undefer bibata; return 0
@@ -143,16 +168,36 @@ _have_build_tools() {
 }
 
 BUILD_TOOLS_ADDED=false
+# Sets BUILD_TOOLS_WHY to "offline" or "apt" when it fails, so callers can
+# tell "no network" from "network is there but apt could not install".
+BUILD_TOOLS_WHY=""
 ensure_build_tools() {
+    BUILD_TOOLS_WHY=""
     _have_build_tools && return 0
-    _net_obtainable || return 1
-    info "Installing build tools (removed again afterwards)..."
-    wait_apt
-    if apt-get install -y build-essential pkg-config libx11-dev libxext-dev libimlib2-dev libxfixes-dev >/dev/null 2>&1; then
-        BUILD_TOOLS_ADDED=true
-        return 0
+    if ! _net_obtainable; then
+        BUILD_TOOLS_WHY="offline"
+        return 1
     fi
-    warn "Build tools could not be installed"
+    info "Installing build tools (removed again afterwards)..."
+    if declare -F ensure_debian_sources >/dev/null; then
+        ensure_debian_sources || warn "Could not add the Debian mirror to APT"
+    fi
+    wait_apt
+    local pkgs="build-essential pkg-config libx11-dev libxext-dev libimlib2-dev libxfixes-dev"
+    # Output is NOT discarded: it ends up in the first-boot log, which is
+    # the only place that shows why apt refused.
+    # shellcheck disable=SC2086
+    if apt-get install -y $pkgs </dev/null; then
+        BUILD_TOOLS_ADDED=true
+        if _have_build_tools; then
+            return 0
+        fi
+        BUILD_TOOLS_WHY="apt"
+        warn "Build tools installed but pkg-config cannot find x11/xext/imlib2/xfixes"
+        return 1
+    fi
+    BUILD_TOOLS_WHY="apt"
+    warn "apt-get install failed for: $pkgs (see /var/log/snowfox-firstboot.log)"
     return 1
 }
 
@@ -172,7 +217,7 @@ install_clipnotify() {
         warn "CLIPNOTIFY_COMMIT unpinned — skipping clipnotify"; return 0
     fi
     if ! _net_obtainable || ! ensure_build_tools; then
-        warn "clipnotify: needs network + build tools — deferred to first boot"
+        warn "clipnotify: network or build tools missing, deferred to first boot"
         _defer clipnotify; return 0
     fi
     rm -rf /tmp/clipnotify
@@ -198,7 +243,11 @@ build_foxdock() {
         warn "foxdock sources missing in $SCRIPT_DIR/foxdock"; return 0
     fi
     if ! ensure_build_tools; then
-        warn "foxdock: build tools unavailable (offline) — deferred to first boot"
+        if [[ "$BUILD_TOOLS_WHY" == "offline" ]]; then
+            warn "foxdock: offline, build tools cannot be installed now: deferred to first boot"
+        else
+            warn "foxdock: build tools could not be installed although the network is up (apt error, see log)"
+        fi
         _defer foxdock; return 0
     fi
     info "Building foxdock..."

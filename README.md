@@ -35,7 +35,7 @@ v4 is a substantial rewrite of v3. The core stack (i3, polybar, rofi, PipeWire, 
 
 **Auto-palette from wallpaper** — `snowfox wallpaper auto <path>` extracts dominant colors via ImageMagick, picks bg/accent/fg by contrast ratio (WCAG-inspired), and activates the result as a live theme.
 
-**Phase-layer / ISO preparation** — `install.sh` now accepts `--phase iso-base|iso-gpu|firstboot` for unattended chroot installs, enabling a proper bootable ISO path.
+**Phase-layer / ISO preparation** — `install.sh` now accepts `--phase iso-base|iso-gpu|deferred|firstboot` for unattended chroot installs, enabling a proper bootable ISO path.
 
 **AIDE file integrity** — baseline for `/usr/bin`, `/usr/sbin`, `/usr/local/bin`, `/etc` and autostart paths, initialised at first boot and checked daily.
 
@@ -74,14 +74,14 @@ net.core.bpf_jit_harden=2          # JIT spray protection
 kernel.dmesg_restrict=1             # dmesg for root only
 fs.suid_dumpable=0                  # No core dumps for SUID programs
 kernel.core_pattern=|/bin/false     # Core dumps discarded
+net.ipv4.conf.all.rp_filter=1       # Reverse path filtering
+net.ipv4.conf.all.accept_redirects=0  # Reject ICMP redirects
+net.ipv4.tcp_syncookies=1           # SYN flood protection
 ```
 
-**Network hardening** — in `/etc/sysctl.d/99-snowfox.conf`:
+**Network & performance tuning** — in `/etc/sysctl.d/99-snowfox.conf` (the network-hardening values rp_filter, accept_redirects and syncookies live in the security file above):
 
 ```
-net.ipv4.conf.all.rp_filter=1               # Reverse path filtering
-net.ipv4.conf.all.accept_redirects=0        # Reject ICMP redirects
-net.ipv4.tcp_syncookies=1                   # SYN flood protection
 net.ipv6.conf.all.use_tempaddr=2            # IPv6 privacy extensions
 net.core.default_qdisc=fq                  # Fair queuing
 net.ipv4.tcp_congestion_control=bbr        # BBR congestion control
@@ -94,7 +94,7 @@ resolvectl status
 # Shows: DNS over TLS: yes
 ```
 
-**Firewall** — UFW with default-deny incoming, default-allow outgoing. SSH is disabled and masked. Check with:
+**Firewall** — UFW with default-deny incoming, default-allow outgoing. No SSH server is installed (only the client); if one is present it is disabled. Check with:
 
 ```bash
 sudo ufw status verbose
@@ -148,7 +148,6 @@ PSS is the most accurate method — shared libraries are counted proportionally 
 | + Kitty Terminal | ~175 MB |
 | + Firefox ESR (5 tabs) | ~700–900 MB |
 | + OnlyOffice | +500 MB |
-| + Steam in background | +300 MB |
 
 For comparison (community benchmarks, `free -h` `used` value — not directly comparable with PSS):
 
@@ -187,14 +186,15 @@ For comparison (community benchmarks, `free -h` `used` value — not directly co
 - **Rofi** — app launcher with SnowFox theme
 - **Kitty** — GPU-accelerated terminal with SnowFox color palette, JetBrainsMono Nerd Font
 - **picom** — compositor with rounded corners and soft shadows. No transparency anywhere — design rule.
-- **Zen Browser** — privacy-focused browser based on Firefox (optional, via stash)
+- **SnowFox Browser** — own `.deb` ([SnowFox-Browser](https://github.com/Xr7-Code/SnowFox-Browser)): separate Firefox ESR profile with nightfox theme, vertical tabs, uBlock Origin; fetched checksum-verified (bundled in the ISO)
+- **Firefox ESR** — default browser. Alternatives (Chromium, LibreWolf, Brave, qutebrowser, Zen) via `snowfox stash`; Zen is a manual AppImage
 - **PipeWire** — modern audio stack with WirePlumber
 - **Dunst** — notification daemon, themed to the active palette
 - **Theme engine** — 8 core color tokens, everything else derived. `snowfox theme <name>` renders all configs in-place. Three bundled themes: nightfox, dayfox, mono.
 - **Auto-palette from wallpaper** — `snowfox wallpaper auto <path>` generates a theme from dominant image colors
 - **Clip-Saver** — keeps clipboard contents active even after closing the source window (`clipnotify` + `xclip`)
 - **Flameshot** — screenshot tool with area selection and annotation
-- **Neovim** — lightweight code editor, minimal config
+- **Geany** — lightweight code editor (VSCodium optional via stash)
 - **WebApps** — `snowfox web add <name> <url>` creates isolated browser instances with app-like appearance
 - **Stash** — `snowfox stash` to find, inspect and install software by category
 - **Config snapshots** — `snowfox snap` saves and restores the full config state
@@ -207,11 +207,11 @@ For comparison (community benchmarks, `free -h` `used` value — not directly co
 - **DNS-over-TLS** — via systemd-resolved, Cloudflare + Quad9
 - **AIDE** — file integrity baseline, checked daily
 - **Automatic security updates** — Debian Security pocket only
-- **GPU detection** — automatic driver installation for AMD, NVIDIA, Intel, Hybrid
+- **GPU detection** — automatic driver installation for AMD, Intel and NVIDIA (hardware-specific Debian driver chosen by `nvidia-detect`, no CUDA), plus hybrid setups
 - **XanMod LTS kernel** — on AVX2-capable CPUs; automatic Debian kernel fallback on older hardware
-- **Hybrid GPU freeze fix** — PSR deactivation and Scatter-Gather Display fix for AMD+NVIDIA dual-monitor setups
+- **Hybrid GPU freeze fix** — PSR deactivation (`dcfeaturemask=0x8`) and `runpm=0` for AMD+NVIDIA dual-monitor setups
 - **Dark mode** — theme-aware across GTK2/3/4 and Qt
-- **Smart Lock** — does not lock when video is playing or fullscreen is active, blurred wallpaper as background
+- **Lock screen** — blurred wallpaper via i3lock, `Super + L`; `xss-lock` also locks before suspend. No automatic idle timer
 - **yt-dlp** — video/audio without browser
 - **redshift** — color temperature adjustment
 
@@ -237,7 +237,7 @@ For comparison (community benchmarks, `free -h` `used` value — not directly co
 
 | Command | Description |
 |---|---|
-| `snowfox kill [mic\|cam\|all\|restore]` | Hardware kill switches (microphone, webcam, or microphone + camera + wireless; `restore` resets all) |
+| `snowfox kill [mic\|cam\|all\|restore]` | Hardware kill switches (USB microphone, webcam, or both; `restore` resets all). For wireless use `snowfox air` |
 | `snowfox air [on\|off\|status]` | Disable all wireless interfaces |
 | `snowfox audit` | Active network connections with process and destination IP |
 | `snowfox audit live` | Live mode: refreshes active connections every 2 seconds |
@@ -273,9 +273,6 @@ For comparison (community benchmarks, `free -h` `used` value — not directly co
 | `snowfox web [add\|list\|open\|remove]` | Manage web apps |
 | `snowfox auto [list\|enable\|disable]` | Manage autostart |
 | `snowfox layout` / `lay [tiling\|floating]` | Switch window mode |
-| `snowfox net` | Network manager |
-| `snowfox disp` | Display configuration |
-| `snowfox lock` | Lock screen |
 
 ### Settings
 
@@ -289,6 +286,9 @@ For comparison (community benchmarks, `free -h` `used` value — not directly co
 | `snowfox tz [zone]` | Timezone (e.g. `Europe/Berlin`) |
 | `snowfox user [passwd\|add\|del]` | User management |
 | `snowfox def [set] <key> <val>` | Default applications |
+| `snowfox region` | Region settings |
+
+Network manager, display configuration and screen lock are not `snowfox` subcommands; they are the key bindings `Super + N`, `Super + P` and `Super + L`.
 
 ### System Profiles
 
@@ -349,7 +349,7 @@ including WLAN, username, passwords).
 
 1. **Download** the ISO from the
    [GitHub releases](https://github.com/Xr7-Code/SnowFoxOS/releases)
-   (asset `snowfoxos-<version>-amd64.iso`, ~1 GB) together with
+   (asset `snowfoxos-<version>-amd64.iso`, about 1–1.3 GB) together with
    `SHA256SUMS`.
 2. **Verify the checksum:**
 
@@ -414,13 +414,14 @@ including WLAN, username, passwords).
 | Dock | foxdock (custom, pure C) | Xlib + Imlib2, no GTK, ~5–10 MB PSS |
 | Launcher | rofi | App launcher + window switcher |
 | Terminal | Kitty | GPU-accelerated, ligature support |
-| Editor | Neovim | Minimal config, no IDE plugins |
+| Editor | Geany | Lightweight GUI editor |
+| Browser | Firefox ESR | Debian package, default browser |
 | File manager | PCManFM | Lightweight, no Qt |
 | Notifications | dunst | Themeable, low overhead |
 | Network | nmtui / NetworkManager | CLI + TUI, no applet daemon |
-| Display | arandr + autorandr | Multi-monitor profiles |
+| Display | xrandr (`Super + P` script) | Per-monitor on/off and primary |
 | Screenshots | Flameshot | Area + annotation |
-| Lock screen | i3lock-color | Blurred screenshot lock |
+| Lock screen | i3lock + ImageMagick | Blurred wallpaper lock |
 | Audio | PipeWire + WirePlumber | ALSA/PulseAudio compatible |
 | Fonts | JetBrainsMono Nerd Font | Verified checksum download |
 | Cursor | Bibata Modern Ice | Verified checksum download |
@@ -440,8 +441,9 @@ including WLAN, username, passwords).
 | Media control | playerctl | — |
 | Printer | cups | — |
 | GTK theme | Arc-Dark + SnowFox overrides | — |
-| Thermal | thermald | — |
-| Bluetooth UI | bluetui | — |
+| Thermal | thermald | Laptops only, auto-detected |
+| GPU driver (NVIDIA) | Debian non-free, chosen by `nvidia-detect` | DKMS, no CUDA; Nouveau if no driver fits |
+| Bluetooth UI | bluetui | Optional (`snowfox stash`) on the ISO path |
 
 ---
 
@@ -451,9 +453,8 @@ including WLAN, username, passwords).
 - **x86-64 only.** ARM and 32-bit are not supported.
 - **Single-user assumption.** The setup is designed for one user per machine; multi-user scenarios are untested.
 - **No Wayland.** SnowFoxOS is built on X11 (Xorg). Wayland is explicitly not planned.
-- **No NVIDIA proprietary drivers.** NVIDIA Nouveau works. For proprietary drivers, install them manually after setup.
+- **NVIDIA: Debian's own driver packages, no CUDA.** At first boot `nvidia-detect` selects the package for your card (`nvidia-driver`, or a legacy branch for old cards). If the module cannot be built, the system keeps the open Nouveau driver; if it fails only for the XanMod kernel, the stock Debian kernel is used instead.
 - **Internet required (git-clone path).** The installer downloads packages, fonts, and the XanMod kernel at runtime. The **ISO path installs offline** from the pool on the stick; only the deferred GPU/XanMod step at first boot needs network.
-- **foxdock tooltips not wired yet.** `draw_tooltip()` in `draw.c` is complete and functional, but the main event loop in `main.c` does not call it. Planned for v4.1.
 
 ### Hardware Requirements
 
@@ -463,24 +464,23 @@ including WLAN, username, passwords).
 grep avx2 /proc/cpuinfo | head -1
 ```
 
-**NVIDIA: Maxwell (2014) or newer** — GTX 750 / GTX 900 series and newer, all RTX generations. Older cards are not supported.
+**NVIDIA:** the driver branch follows the card. Current cards get `nvidia-driver`; older ones the legacy branch `nvidia-detect` names. Check what was picked with `nvidia-detect` and `dkms status`.
 
 **AMD + NVIDIA Hybrid** — two fixes are applied automatically by the installer:
 
 1. **PSR fix** — `dcfeaturemask=0x8` disables Panel Self Refresh in the AMD display engine, which caused `dma_fence_wait_timeout` deadlocks on wakeup. Set in `/etc/modprobe.d/amdgpu.conf`.
 
-2. **Scatter-Gather Display fix** — `sg_display=0` disables Scatter-Gather memory for the AMD display controller. On PRIME setups where AMD acts as output-slave to NVIDIA, the AMD display engine can enter a `dma_fence_wait_timeout` deadlock while waiting for a fence signal from the NVIDIA side. Since AMD renders nothing itself in this configuration, Scatter-Gather provides no benefit. Also set in `/etc/modprobe.d/amdgpu.conf`.
+2. **Runtime power management off** — `runpm=0` keeps the AMD GPU from suspending, which avoids the same fence-timeout deadlock on wakeup. Also set in `/etc/modprobe.d/amdgpu.conf`.
 
 Additionally, picom is configured with `backend = "glx"` instead of `xrender`. The xrender backend has no native synchronisation with the NVIDIA driver and causes the AMD output to freeze.
 
-Verify all three settings:
+Verify the settings:
 
 ```bash
 cat /etc/modprobe.d/amdgpu.conf
 # Should contain:
 # options amdgpu dcfeaturemask=0x8
 # options amdgpu runpm=0
-# options amdgpu sg_display=0
 
 grep "backend" ~/.config/picom.conf
 # Should show: backend = "glx";

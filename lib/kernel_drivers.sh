@@ -116,38 +116,15 @@ echo "$GPU_INFO" | grep -qi "amd"    && HAS_AMD=true
 echo "$GPU_INFO" | grep -qi "intel"  && HAS_INTEL=true
 
 if $HAS_NVIDIA; then
-    info "NVIDIA GPU detected — installing drivers via CUDA repo..."
-    apt-get install -y clang-19 lld-19 2>/dev/null \
-        || apt-get install -y clang lld || true
+    info "NVIDIA GPU detected: selecting the matching Debian driver..."
+
+    # XanMod kernels are built with clang/LLD: out-of-tree modules (DKMS)
+    # need the same toolchain.
+    apt-get install -y clang lld || true
     for alt in clang clang++ lld ld.lld; do
         [[ -x "/usr/bin/${alt}-19" ]] && \
             update-alternatives --install "/usr/bin/$alt" "$alt" "/usr/bin/${alt}-19" 100 2>/dev/null || true
     done
-
-    if curl -fsSL https://developer.download.nvidia.com/compute/cuda/repos/debian12/x86_64/3bf863cc.pub \
-        | gpg --dearmor > /usr/share/keyrings/nvidia-cuda-keyring.gpg 2>/dev/null; then
-        echo "deb [signed-by=/usr/share/keyrings/nvidia-cuda-keyring.gpg] https://developer.download.nvidia.com/compute/cuda/repos/debian12/x86_64/ /" \
-            > /etc/apt/sources.list.d/nvidia-cuda.list
-        cat > /etc/apt/preferences.d/nvidia-cuda <<'EOF'
-Package: cuda-drivers* nvidia-* libcuda* libnvidia-*
-Pin: origin "developer.download.nvidia.com"
-Pin-Priority: 900
-
-Package: *
-Pin: release o=Debian
-Pin-Priority: 500
-EOF
-        wait_apt; apt-get update -qq
-        apt-get purge -y nvidia-driver nvidia-kernel-dkms 2>/dev/null || true
-        wait_apt
-        apt-get install -y \
-            cuda-drivers-580 \
-            libvulkan1 libvulkan1:i386 \
-            nvidia-vulkan-icd nvidia-vulkan-icd:i386 \
-            vulkan-tools \
-            libgl1-mesa-dri libgl1-mesa-dri:i386 \
-            libnvidia-encode1 2>/dev/null || true
-    fi
 
     if $HAS_AMD; then
         cat > /etc/modprobe.d/amdgpu.conf <<'EOF'
@@ -160,24 +137,80 @@ EOF
         success "amdgpu hybrid freeze fix installed"
     fi
 
-    CURRENT_KERNEL=$(ls /lib/modules 2>/dev/null | sort -V | tail -1)
-    NVIDIA_VER=$(ls /var/lib/dkms/nvidia/ 2>/dev/null | sort -V | tail -1)
-    if [[ -n "$CURRENT_KERNEL" && -n "$NVIDIA_VER" ]]; then
-        apt-get install -y "linux-headers-${CURRENT_KERNEL}" 2>/dev/null \
-            || warn "Kernel headers not found — DKMS may fail"
-        dkms install nvidia/"$NVIDIA_VER" -k "$CURRENT_KERNEL" 2>/dev/null \
-            || warn "DKMS build failed — after reboot: sudo dkms autoinstall"
+    # Hardware-specific driver from Debian's own non-free archive (no CUDA
+    # repo): nvidia-detect names the package for THIS card, e.g.
+    # nvidia-driver (current cards), nvidia-tesla-470-driver or
+    # nvidia-legacy-390xx-driver (older cards).
+    NVIDIA_PKG=""
+    wait_apt
+    if apt-get install -y nvidia-detect >/dev/null 2>&1; then
+        NVIDIA_PKG="$(nvidia-detect 2>/dev/null \
+            | awk '/recommended to install the/ { getline; gsub(/^[ \t]+|[ \t]+$/, ""); print; exit }')"
     fi
-    success "NVIDIA stack installed"
+    [[ "$NVIDIA_PKG" =~ ^nvidia-[a-z0-9.-]+$ ]] || NVIDIA_PKG=""
+
+    if [[ -z "$NVIDIA_PKG" ]]; then
+        warn "nvidia-detect gave no driver recommendation: keeping the open Nouveau driver"
+    else
+        info "nvidia-detect recommends: $NVIDIA_PKG"
+
+        # DKMS builds the module while the package installs, so the headers
+        # of every installed kernel must already be there.
+        for kdir in /lib/modules/*/; do
+            kver="$(basename "$kdir")"
+            apt-get install -y "linux-headers-${kver}" 2>/dev/null \
+                || warn "No headers package for ${kver}: DKMS cannot build for it"
+        done
+
+        wait_apt
+        if DEBIAN_FRONTEND=noninteractive apt-get install -y --install-recommends \
+                "$NVIDIA_PKG" vulkan-tools; then
+            _nvidia_dkms_ok() {   # $1 = kernel version
+                dkms status -k "$1" 2>/dev/null | grep -qi 'nvidia.*installed'
+            }
+            _nvidia_missing_for=()
+            for kdir in /lib/modules/*/; do
+                kver="$(basename "$kdir")"
+                [[ -e "/lib/modules/${kver}/build" ]] || continue
+                _nvidia_dkms_ok "$kver" && continue
+                dkms autoinstall -k "$kver" >/dev/null 2>&1 || true
+                _nvidia_dkms_ok "$kver" || _nvidia_missing_for+=("$kver")
+            done
+
+            if (( ${#_nvidia_missing_for[@]} == 0 )); then
+                success "NVIDIA driver ($NVIDIA_PKG) built for all installed kernels"
+            elif printf '%s\n' "${_nvidia_missing_for[@]}" | grep -qi xanmod; then
+                # The Debian driver branch cannot be built for this XanMod
+                # kernel. A working GPU driver beats a faster kernel, so
+                # fall back to the stock Debian kernel (which DKMS can build for).
+                warn "NVIDIA module does not build for: ${_nvidia_missing_for[*]}"
+                warn "Falling back to the stock Debian kernel so the NVIDIA driver works"
+                apt-get install -y linux-image-amd64 linux-headers-amd64 || true
+                apt-get purge -y $(dpkg -l | awk '/^ii/ && /xanmod/ {print $2}') 2>/dev/null || true
+                apt-get autoremove -y >/dev/null 2>&1 || true
+                USE_XANMOD=false
+                install -d -m 0755 /var/lib/snowfox
+                echo "xanmod-removed: NVIDIA ($NVIDIA_PKG) does not build for it" \
+                    > /var/lib/snowfox/nvidia-kernel-fallback
+                dkms autoinstall >/dev/null 2>&1 || true
+                update-initramfs -u -k all >/dev/null 2>&1 || true
+            else
+                warn "NVIDIA module missing for: ${_nvidia_missing_for[*]} (after reboot: sudo dkms autoinstall)"
+            fi
+        else
+            warn "Installing $NVIDIA_PKG failed: keeping the open Nouveau driver"
+        fi
+    fi
+    success "NVIDIA stack configured"
 
 elif $HAS_AMD; then
     apt-get install -y \
         firmware-amd-graphics \
-        mesa-vulkan-drivers mesa-vulkan-drivers:i386 \
-        mesa-va-drivers mesa-va-drivers:i386 \
-        libvulkan1 libvulkan1:i386 \
+        mesa-vulkan-drivers \
+        mesa-va-drivers \
+        libvulkan1 \
         vulkan-tools \
-        libgl1-mesa-dri libgl1-mesa-dri:i386
+        libgl1-mesa-dri
     cat > /etc/modprobe.d/amdgpu.conf <<'EOF'
 options amdgpu bpc=8
 options amdgpu dc=1
@@ -190,10 +223,10 @@ elif $HAS_INTEL; then
         intel-media-va-driver-non-free \
         i965-va-driver \
         libva-drm2 libva-x11-2 vainfo \
-        libvulkan1 libvulkan1:i386 \
+        libvulkan1 \
         vulkan-tools \
-        mesa-vulkan-drivers mesa-vulkan-drivers:i386 \
-        libgl1-mesa-dri libgl1-mesa-dri:i386 \
+        mesa-vulkan-drivers \
+        libgl1-mesa-dri \
         libosmesa6 2>/dev/null || true
     success "Intel stack installed"
 fi
@@ -210,4 +243,6 @@ if $IS_LAPTOP; then
     systemd_safe enable thermald
 fi
 
+# The NVIDIA fallback may have swapped XanMod for the stock kernel.
+apply_boot_params "$USE_XANMOD"
 success "GPU drivers configured"

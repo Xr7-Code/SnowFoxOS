@@ -1138,7 +1138,10 @@ theme_apply() {
 
     # Apply Papirus folder color if the tool is installed
     if command -v papirus-folders >/dev/null 2>&1; then
-        papirus-folders -t "$THEME_ICON_THEME" -C "$THEME_ICON_COLOR" -u >/dev/null 2>&1 || true
+        # No stdin + timeout: papirus-folders may call sudo, and an unseen
+        # password prompt must not hang the whole theme apply.
+        timeout 60 papirus-folders -t "$THEME_ICON_THEME" -C "$THEME_ICON_COLOR" -u \
+            </dev/null >/dev/null 2>&1 || true
     fi
 
     local sel="${TARGET_HOME:-$HOME}/.config/snowfox/theme"
@@ -1157,8 +1160,10 @@ theme_apply() {
         # polybar: must be restarted (no reload signal); the launch script
         # handles monitor detection and kills the old instance.
         local polybar_launch="${CONFIG_ROOT:-${TARGET_HOME:-$HOME}/.config}/polybar/launch.sh"
-        if [[ -x "$polybar_launch" ]]; then
-            bash "$polybar_launch" &
+        if [[ -x "$polybar_launch" && -n "${DISPLAY:-}" ]]; then
+            bash "$polybar_launch" </dev/null >/dev/null 2>&1 &
+        elif [[ -x "$polybar_launch" ]]; then
+            :   # no X session (e.g. first-boot setup): polybar starts with i3
         else
             pkill -x polybar 2>/dev/null || true
         fi

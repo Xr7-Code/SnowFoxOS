@@ -30,6 +30,10 @@ if [[ -f /var/lib/snowfox/net-offline ]]; then
     fi
 fi
 
+if [[ ! -f /var/lib/snowfox/net-offline ]] && declare -F ensure_debian_sources >/dev/null; then
+    ensure_debian_sources || true
+fi
+
 if command -v aideinit >/dev/null 2>&1; then
     if [[ ! -f /var/lib/aide/aide.db ]]; then
         info "Initialising deferred AIDE baseline..."
@@ -109,7 +113,7 @@ if [[ -n "$USER_UID" ]]; then
         info "No active user runtime yet — session settings will apply on login"
     fi
 
-    sudo -u "$TARGET_USER" xdg-user-dirs-update 2>/dev/null || \
+    timeout 60 sudo -u "$TARGET_USER" xdg-user-dirs-update </dev/null 2>/dev/null || \
         warn "xdg-user-dirs-update failed — run it once as $TARGET_USER"
 else
     warn "User $TARGET_USER has no UID — skipping session setup"
@@ -125,18 +129,20 @@ fi
 if [[ -x /usr/local/bin/snowfox ]]; then
     # Always re-render: fonts, cursor and icons may have arrived after the
     # installer rendered the configs (picom corners, rofi, polybar icons).
-    sudo -u "$TARGET_USER" env \
+    # No stdin, hard timeout: a stuck helper (sudo/papirus-folders waiting for
+    # a password nobody can type) must never block the first-boot screen.
+    timeout 180 sudo -n -u "$TARGET_USER" env \
         HOME="$TARGET_HOME" \
         XDG_CONFIG_HOME="$TARGET_HOME/.config" \
         XDG_RUNTIME_DIR="$USER_RUNTIME" \
         DBUS_SESSION_BUS_ADDRESS="unix:path=${USER_RUNTIME}/bus" \
-        /usr/local/bin/snowfox theme "$SAVED_THEME" &>/dev/null \
+        /usr/local/bin/snowfox theme "$SAVED_THEME" </dev/null &>/dev/null \
         && success "Color theme applied: $SAVED_THEME" \
         || warn "Could not apply color theme: $SAVED_THEME"
 fi
 
 if command -v snowfox >/dev/null 2>&1; then
-    timeout 30 snowfox status >/dev/null 2>&1 \
+    timeout 30 snowfox status </dev/null >/dev/null 2>&1 \
         && success "snowfox status works" \
         || warn "snowfox status returned an error — check: snowfox doctor"
 fi

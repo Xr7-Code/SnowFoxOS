@@ -78,7 +78,8 @@ run_step() {
     ui "${PURPLE}[${N}/${TOTAL}]${R} ${B}${title}${R}"
     log "=== step ${N}/${TOTAL}: ${title}: $*"
 
-    "$@" >"$out" 2>&1 &
+    # stdin from /dev/null: no helper may wait for input on tty1.
+    "$@" >"$out" 2>&1 </dev/null &
     pid=$!
     t0=$SECONDS
     cols=$(tput cols 2>/dev/null || echo 80)
@@ -96,7 +97,9 @@ run_step() {
         ui "  ${GREEN}[ OK ]${R} done in $((SECONDS - t0))s"
         SUMMARY+=("${GREEN}OK     ${R} ${title}")
     elif (( rc == 75 )); then
-        ui "  ${ORANGE}[WAIT]${R} not possible yet (no network): will retry on the next boot"
+        local left=""
+        [[ -s "$STATE/deferred-pending" ]] && left=" (open: $(tr '\n' ' ' < "$STATE/deferred-pending"))"
+        ui "  ${ORANGE}[WAIT]${R} not finished${left}: retried on the next boot"
         SUMMARY+=("${ORANGE}PENDING${R} ${title}")
     else
         ui "  ${RED}[FAIL]${R} exit ${rc}: see /var/log/snowfox-firstboot.log"
@@ -131,7 +134,8 @@ run_phase() {
         export SNOWFOX_DEFAULTS="true"
         export SNOWFOX_ASSET_CACHE="/opt/snowfox-assets"
         export SNOWFOX_SKIP_GPU_RETRY=1
-        bash install.sh --phase "$1" --defaults
+        # setsid: no controlling terminal, so nothing (sudo!) can block on tty1.
+        setsid -w bash install.sh --phase "$1" --defaults </dev/null
     )
 }
 
@@ -140,7 +144,7 @@ install_browser() {
     browser="$(sed -n 's/^browser=//p' /etc/snowfox-build 2>/dev/null || true)"
     [[ "$browser" == "zen" ]] || return 0
     command -v snowfox >/dev/null 2>&1 || return 0
-    snowfox stash install zen
+    setsid -w snowfox stash install zen </dev/null
 }
 
 # ── Main ────────────────────────────────────────────────────

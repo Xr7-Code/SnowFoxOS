@@ -6,6 +6,7 @@
 
 source "$SCRIPT_DIR/lib/utils.sh"
 source "$SCRIPT_DIR/lib/checksums.sh"
+source "$SCRIPT_DIR/lib/assets.sh"
 
 step "5/10 — Terminal & Default Apps"
 
@@ -20,7 +21,9 @@ elif ! grep -q "bookworm-backports" /etc/apt/sources.list 2>/dev/null; then
 fi
 
 wait_apt
-apt-get install -y kitty mc ristretto file-roller mpv ffmpeg
+apt-get install -y kitty mc ristretto file-roller mpv ffmpeg firefox-esr
+
+install_snowfox_browser
 
 echo ""
 echo -e "${PURPLE}${BOLD}  File manager:${RESET}"

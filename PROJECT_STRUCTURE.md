@@ -15,7 +15,7 @@ SnowFoxOS/
 │   ├── dns_setup.sh                #   DNS + DoT bootstrap (runs before any apt install)
 │   ├── locale_setup.sh             #   locale/keyboard (interactive in full mode, d-i defaults in phases)
 │   ├── checksums.sh                #   pinned checksums for downloaded artifacts (fail-closed)
-│   ├── base_system.sh              #   step 1: BASE_PACKAGES array, apt, i386, Xwrapper, audit_recommends()
+│   ├── base_system.sh              #   step 1: BASE_PACKAGES array, apt, Xwrapper, audit_recommends()
 │   ├── kernel_drivers.sh           #   step 2: AVX2 → XanMod LTS / Debian fallback, GPU stacks, exit 75 offline
 │   ├── desktop_environment.sh      #   step 3: i3, polybar, rofi, dunst, picom, foxdock build
 │   ├── audio_terminal.sh           #   step 4: PipeWire/WirePlumber, kitty
@@ -27,9 +27,6 @@ SnowFoxOS/
 │   ├── firstboot.sh                #   phase "firstboot": session completion, GPU retry, AIDE baseline
 │   ├── theme_engine.sh             #   palette engine used by cli/theme.sh
 │   ├── system_setup.sh             #   GRUB/Plymouth helpers (set_grub_theme), loaded before modules
-│   ├── browser_selection.sh        #   not part of any phase (v4: browsers via `snowfox stash`)
-│   ├── mesh_module.sh              #   not part of any phase
-│   └── gaming_ai.sh                #   not part of any phase
 ├── cli/                            # snowfox CLI modules (system runtime; never sources lib/)
 ├── foxdock/                        # dock in C (Xlib + Imlib2), built during install
 ├── configs/                        # desktop configurations → ~/.config/ (i3, polybar, rofi, kitty,

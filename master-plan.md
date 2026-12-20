@@ -67,7 +67,7 @@ SnowFoxOS/
 ├── lib/                            # Installations-Module (Steps, wie v3, refactored)
 │   ├── utils.sh                    #   Farben, Logging, ask_install (defaults-aware), apt-lock
 │   ├── phase.sh                    #   NEU: --phase-Argumente, --defaults, Chroot-Safety-Guards
-│   ├── base_system.sh              #   Step 1: Basispakete, sources.list, i386, resolved, Xwrapper
+│   ├── base_system.sh              #   Step 1: Basispakete, sources.list, resolved, Xwrapper
 │   ├── kernel_drivers.sh           #   Step 2: AVX2-Check → XanMod LTS / Debian-Fallback, GPU-Detection
 │   ├── desktop_environment.sh      #   Step 3: i3, polybar, rofi, dunst, picom, foxdock-Build
 │   ├── audio_terminal.sh           #   Step 4: PipeWire, WirePlumber, kitty

@@ -42,7 +42,6 @@ deb-src http://deb.debian.org/debian/ bookworm-updates main contrib non-free non
 EOF
 
     wait_apt
-    dpkg --add-architecture i386
     apt-get update -qq
     dpkg --configure -a 2>/dev/null || true
     apt-get -f install -y 2>/dev/null || true
@@ -50,7 +49,6 @@ EOF
     apt-get upgrade -y
 else
     info "ISO phase: keeping installer-provided APT sources (no dist-upgrade)"
-    dpkg --add-architecture i386
     wait_apt
     apt-get update -qq 2>/dev/null || warn "apt-get update failed — using the local ISO pool only"
     dpkg --configure -a 2>/dev/null || true

@@ -86,8 +86,8 @@ Firmware for the installer environment (d-i needs WLAN + GPU firmware
 `firmware-iwlwifi`, `firmware-atheros`, `firmware-brcm80211`,
 `firmware-misc-nonfree`.
 (v2: `firmware-nvidia-gsp` removed — it is a runtime dependency of the
-proprietary NVIDIA driver, which the ISO path never installs; Nouveau is
-the documented fallback.)
+proprietary NVIDIA driver, which `nvidia-detect` pulls in as a dependency at
+first boot; Nouveau stays the fallback.)
 
 ### Generator exclusions
 
@@ -96,11 +96,10 @@ the documented fallback.)
 | `linux-xanmod-lts-x64v3` | XanMod repo only; the offline ISO path boots the stock Debian kernel (exit-75 rule) |
 | `clang`, `lld`, `llvm` | kernel/DKMS **build toolchain**: no kernel is compiled during the offline install (stock Debian kernel; iso-gpu defers to firstboot, which has network). ~500 MB pool savings — decisive for the 1.3 GB ISO budget |
 | `clang-19`, `lld-19` | not in bookworm; `kernel_drivers.sh` falls back to `clang`/`lld` |
-| `cuda-drivers-580`, `nvidia-vulkan-icd`, `libnvidia-encode1` | NVIDIA CUDA repo only (network-only path) |
+| `nvidia-detect` | non-free, used only by the first-boot GPU step (network); it picks the hardware-specific Debian NVIDIA driver (`nvidia-driver`, `nvidia-tesla-470-driver`, `nvidia-legacy-390xx-driver`, ...). No CUDA repo. |
 | `vlc`, `gimp`, `codium`, `onlyoffice-desktopeditors` | `ask_install` defaults to "no"; installed later via `snowfox stash` |
 | `yt-dlp`, `nodejs`, `gum` | full-phase only; `default_apps.sh` skips them on the ISO path |
 | `bookworm-backports` | suite name from a `-t` argument, not a package |
-| `*:i386` | no i386 packages in the pool (multiarch gets enabled in step 1; 32-bit libs arrive later via network) |
 
 ## Deferred to Prompt 8
 
