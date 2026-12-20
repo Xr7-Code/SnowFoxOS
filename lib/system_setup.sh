@@ -235,12 +235,15 @@ apply_boot_params() {
 # SnowFoxOS: HP EliteDesk USB stability, no runtime suspend
 ACTION=="add", SUBSYSTEM=="usb", TEST=="power/control", ATTR{power/control}="on"
 ACTION=="add", SUBSYSTEM=="usb", TEST=="power/autosuspend_delay_ms", ATTR{power/autosuspend_delay_ms}="-1"
-ACTION=="add", SUBSYSTEM=="pci", ATTR{class}=="0x0c03*", ATTR{power/control}="on"
+# "add" fires before xhci_pci binds; the driver then switches runtime PM back
+# to "auto" for these controllers, so the rule must also run on "bind".
+ACTION=="add|bind", SUBSYSTEM=="pci", ATTR{class}=="0x0c03*", ATTR{power/control}="on"
 UDEV
         if lspci 2>/dev/null | grep -qi "AMD"; then
             cat > /etc/udev/rules.d/99-xhci-raven-fix.rules <<'UDEV'
-ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x1022", ATTR{device}=="0x15e0", ATTR{power/control}="on"
-ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x1022", ATTR{device}=="0x15e1", ATTR{power/control}="on"
+ACTION=="add|bind", SUBSYSTEM=="pci", ATTR{vendor}=="0x1022", ATTR{device}=="0x15e0", ATTR{power/control}="on"
+ACTION=="add|bind", SUBSYSTEM=="pci", ATTR{vendor}=="0x1022", ATTR{device}=="0x15e1", ATTR{power/control}="on"
+ACTION=="add|bind", SUBSYSTEM=="pci", ATTR{vendor}=="0x1022", ATTR{device}=="0x43bb", ATTR{power/control}="on"
 UDEV
         fi
         success "EliteDesk USB power rules installed ($product)"
