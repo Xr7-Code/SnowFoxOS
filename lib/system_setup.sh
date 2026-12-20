@@ -158,6 +158,83 @@ HOOK
     echo "[SUCCESS] SnowFoxOS boot menu active."
 }
 
+# snowfox_disable_powersave
+#   SnowFoxOS runs with every hardware power-saving feature off: USB and PCI
+#   runtime suspend, PCIe ASPM, SATA link power management, NVMe APST, audio
+#   codec power save, Wi-Fi power save, Bluetooth autosuspend, CPU governor.
+#   Three layers, because drivers re-enable runtime PM after udev has run:
+#     1. kernel parameters (see apply_boot_params)
+#     2. module options + udev rules (add AND bind events)
+#     3. a boot-time service that writes the final state once everything is up
+snowfox_disable_powersave() {
+    install -d -m 0755 /etc/modprobe.d /etc/udev/rules.d /usr/local/sbin
+
+    # Only parameters that exist in current kernels: an unknown module
+    # parameter makes the module fail to load.
+    cat > /etc/modprobe.d/99-snowfox-no-powersave.conf <<'EOF'
+# SnowFoxOS: no power saving
+options snd_hda_intel power_save=0 power_save_controller=N
+options snd_ac97_codec power_save=0
+options iwlwifi power_save=0 uapsd_disable=3
+options iwlmvm power_scheme=1
+options ath9k ps_enable=0
+options btusb enable_autosuspend=0
+EOF
+
+    cat > /etc/udev/rules.d/99-snowfox-no-powersave.rules <<'EOF'
+# SnowFoxOS: no power saving. "bind" matters: drivers such as xhci_pci switch
+# runtime PM back to auto while probing, after the "add" event.
+ACTION=="add|bind", SUBSYSTEM=="pci", ATTR{power/control}="on"
+ACTION=="add|bind", SUBSYSTEM=="usb", TEST=="power/control", ATTR{power/control}="on"
+ACTION=="add|bind", SUBSYSTEM=="usb", TEST=="power/autosuspend_delay_ms", ATTR{power/autosuspend_delay_ms}="-1"
+ACTION=="add", SUBSYSTEM=="scsi_host", KERNEL=="host*", ATTR{link_power_management_policy}="max_performance"
+EOF
+
+    cat > /usr/local/sbin/snowfox-no-powersave <<'EOF'
+#!/bin/sh
+# SnowFoxOS: write the final "no power saving" state (run at boot and on demand)
+w() { [ -w "$2" ] && echo "$1" > "$2" 2>/dev/null; }
+for f in /sys/bus/pci/devices/*/power/control /sys/bus/usb/devices/*/power/control; do w on "$f"; done
+for f in /sys/bus/usb/devices/*/power/autosuspend_delay_ms; do w -1 "$f"; done
+for f in /sys/class/scsi_host/host*/link_power_management_policy; do w max_performance "$f"; done
+w performance /sys/module/pcie_aspm/parameters/policy
+w 0 /sys/module/snd_hda_intel/parameters/power_save
+w N /sys/module/snd_hda_intel/parameters/power_save_controller
+for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor \
+         /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference; do
+    w performance "$f"
+done
+if command -v iw >/dev/null 2>&1; then
+    for n in /sys/class/net/*/wireless; do
+        [ -d "$n" ] && iw dev "$(basename "$(dirname "$n")")" set power_save off 2>/dev/null
+    done
+fi
+exit 0
+EOF
+    chmod 0755 /usr/local/sbin/snowfox-no-powersave
+
+    cat > /etc/systemd/system/snowfox-no-powersave.service <<'EOF'
+[Unit]
+Description=SnowFoxOS: disable hardware power saving
+After=systemd-udev-trigger.service local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/snowfox-no-powersave
+# Drivers loaded a little later may switch runtime PM back on: write it again.
+ExecStartPost=/bin/sleep 15
+ExecStartPost=/usr/local/sbin/snowfox-no-powersave
+TimeoutStartSec=60
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    systemctl enable snowfox-no-powersave.service >/dev/null 2>&1 || true
+    [[ -d /run/systemd/system ]] && systemctl start --no-block snowfox-no-powersave.service >/dev/null 2>&1 || true
+    udevadm control --reload >/dev/null 2>&1 || true
+    echo "[SUCCESS] Hardware power saving disabled (snowfox-no-powersave)"
+}
+
 # snowfox_update_grub
 #   update-grub with its output kept in /var/log/snowfox-grub.log (it used
 #   to be thrown away) and a check that the generated grub.cfg really
@@ -196,7 +273,7 @@ apply_boot_params() {
         grep -q "avx2" /proc/cpuinfo && use_xanmod=true || use_xanmod=false
     fi
 
-    local params="quiet splash pci=noaer usbcore.autosuspend=-1"
+    local params="quiet splash pci=noaer usbcore.autosuspend=-1 pcie_aspm.policy=performance nvme_core.default_ps_max_latency_us=0"
     lspci 2>/dev/null | grep -qi nvidia && params="$params nvidia-drm.modeset=1"
     lspci 2>/dev/null | grep -qi amd    && params="$params iommu=pt amdgpu.noretry=0"
     [[ "$use_xanmod" == "true" ]] || params="$params acpi_osi=Linux"
@@ -249,6 +326,7 @@ UDEV
         success "EliteDesk USB power rules installed ($product)"
     fi
 
+    snowfox_disable_powersave
     snowfox_update_grub || warn "update-grub problem (see /var/log/snowfox-grub.log)"
     success "Boot parameters set: $params"
 }

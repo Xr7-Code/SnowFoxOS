@@ -118,8 +118,6 @@ sudo
 systemd-resolved
 systemd-timesyncd
 thermald
-tlp
-tlp-rdw
 ufw
 unattended-upgrades
 unzip

@@ -209,6 +209,7 @@ For comparison (community benchmarks, `free -h` `used` value — not directly co
 - **Automatic security updates** — Debian Security pocket only
 - **GPU detection** — automatic driver installation for AMD, Intel and NVIDIA (hardware-specific Debian driver chosen by `nvidia-detect`, no CUDA), plus hybrid setups
 - **XanMod LTS kernel** — on AVX2-capable CPUs; automatic Debian kernel fallback on older hardware
+- **No power saving** — USB/PCI runtime suspend, PCIe ASPM, SATA link PM, NVMe APST, audio, Wi-Fi and Bluetooth power save and screen blanking are off; CPU governor is `performance`; TLP is not installed. Kernel parameters, module options, udev rules and the `snowfox-no-powersave` service enforce it. `snowfox profile battery` still switches the governor manually
 - **Hybrid GPU freeze fix** — PSR deactivation (`dcfeaturemask=0x8`) and `runpm=0` for AMD+NVIDIA dual-monitor setups
 - **Dark mode** — theme-aware across GTK2/3/4 and Qt
 - **Lock screen** — blurred wallpaper via i3lock, `Super + L`; `xss-lock` also locks before suspend. No automatic idle timer

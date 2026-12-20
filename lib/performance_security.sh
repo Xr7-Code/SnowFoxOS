@@ -11,13 +11,12 @@ step "8/10 — Performance & Security"
 wait_apt
 apt-get install -y zram-tools earlyoom ufw
 
-if [[ "${IS_LAPTOP:-false}" == "true" ]]; then
-    command -v tlp &>/dev/null || apt-get install -y tlp tlp-rdw
-    systemd_safe enable tlp
-else
-    systemd_safe disable tlp
-    [[ -f /etc/tlp.conf ]] && sed -i 's/^USB_AUTOSUSPEND=.*/USB_AUTOSUSPEND=0/' /etc/tlp.conf
+# No TLP, also on laptops: its whole purpose is aggressive power saving, and
+# SnowFoxOS runs with every power-saving feature off (snowfox_disable_powersave).
+if dpkg -s tlp >/dev/null 2>&1; then
+    apt-get purge -y tlp tlp-rdw >/dev/null 2>&1 || true
 fi
+systemctl mask tlp.service >/dev/null 2>&1 || true
 
 cat > /etc/default/zramswap <<'EOF'
 ALGO=lz4

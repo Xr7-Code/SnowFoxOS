@@ -238,8 +238,9 @@ compgen -G "/sys/class/power_supply/BAT*" >/dev/null && IS_LAPTOP=true
 export IS_LAPTOP
 
 if $IS_LAPTOP; then
-    apt-get install -y tlp tlp-rdw thermald xserver-xorg-input-libinput
-    systemd_safe enable tlp
+    # thermald protects against overheating; TLP is deliberately not installed
+    # (SnowFoxOS runs without power saving).
+    apt-get install -y thermald xserver-xorg-input-libinput
     systemd_safe enable thermald
 fi
 
