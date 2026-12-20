@@ -107,7 +107,18 @@ _is_laptop() {
 }
 
 _dot_ufw() {
-    if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
+    # 'ufw status' needs root and prints an error otherwise, which used to show
+    # up as "inactive". Ask the service and ufw.conf instead (world-readable).
+    local active=false
+    if command -v ufw >/dev/null 2>&1; then
+        if [[ $EUID -eq 0 ]]; then
+            ufw status 2>/dev/null | grep -q "^Status: active" && active=true
+        elif systemctl is-active --quiet ufw 2>/dev/null \
+             && grep -q '^ENABLED=yes' /etc/ufw/ufw.conf 2>/dev/null; then
+            active=true
+        fi
+    fi
+    if $active; then
         row_dot "Firewall (ufw)" ok "active"
     else
         row_dot "Firewall (ufw)" err "inactive"
