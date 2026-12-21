@@ -6,9 +6,15 @@
 # via wpctl and listens for changes with `pactl subscribe`, so a hiccup in the
 # audio server can never block the bar's main loop.
 #
-# Usage:  audio.sh [muted-color]      (tail mode, prints a line per change)
+# Usage:  audio.sh                    (tail mode, prints a line per change)
 #         audio.sh toggle|up|down|open
-ALERT="${1:-#ff5555}"
+#
+# The muted color is read from the generated [colors] block of the polybar
+# config (passing "${colors.alert}" as an argument breaks: polybar hands the
+# literal text to /bin/sh, which fails with "Bad substitution").
+ALERT="$(awk -F'[ =]+' '/^\[colors\]/{c=1;next} /^\[/{c=0} c && $1=="alert"{print $2; exit}' \
+    "${XDG_CONFIG_HOME:-$HOME/.config}/polybar/config.ini" 2>/dev/null)"
+[[ "$ALERT" =~ ^#[0-9A-Fa-f]{6,8}$ ]] || ALERT="#ff5555"
 SINK="@DEFAULT_AUDIO_SINK@"
 
 case "${1:-}" in
