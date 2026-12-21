@@ -84,7 +84,7 @@ Firmware for the installer environment (d-i needs WLAN + GPU firmware
 `iso-builder/config/packages.firmware.list`:
 `firmware-linux`, `firmware-amd-graphics`, `firmware-realtek`,
 `firmware-iwlwifi`, `firmware-atheros`, `firmware-brcm80211`,
-`firmware-misc-nonfree`.
+`firmware-misc-nonfree`, `firmware-sof-signed` (Intel/AMD SOF audio).
 (v2: `firmware-nvidia-gsp` removed — it is a runtime dependency of the
 proprietary NVIDIA driver, which `nvidia-detect` pulls in as a dependency at
 first boot; Nouveau stays the fallback.)

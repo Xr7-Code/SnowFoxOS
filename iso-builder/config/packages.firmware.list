@@ -14,3 +14,4 @@ firmware-iwlwifi
 firmware-atheros
 firmware-brcm80211
 firmware-misc-nonfree
+firmware-sof-signed

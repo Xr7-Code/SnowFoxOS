@@ -76,6 +76,10 @@ apply_boot_params "$USE_XANMOD"
 success "Boot configuration updated (fallback entry preserved)"
 
 apt-get install -y firmware-misc-nonfree 2>/dev/null || true
+# Intel Sound Open Firmware: laptops from Tiger Lake / Alder Lake on (and many
+# AMD ones) get no sound card at all without it; PipeWire then shows only
+# "Dummy Output". Separate call so one missing package cannot block the other.
+apt-get install -y firmware-sof-signed 2>/dev/null || warn "firmware-sof-signed not installed (no sound on newer laptops until it is)"
 
 if lsusb 2>/dev/null | grep -qi "fritz\|0bda\|2357"; then
     modprobe mt76x2u 2>/dev/null \

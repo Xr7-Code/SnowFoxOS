@@ -220,6 +220,7 @@ After=systemd-udev-trigger.service local-fs.target
 
 [Service]
 Type=oneshot
+RemainAfterExit=yes
 ExecStart=/usr/local/sbin/snowfox-no-powersave
 # Drivers loaded a little later may switch runtime PM back on: write it again.
 ExecStartPost=/bin/sleep 15
@@ -233,6 +234,22 @@ EOF
     [[ -d /run/systemd/system ]] && systemctl start --no-block snowfox-no-powersave.service >/dev/null 2>&1 || true
     udevadm control --reload >/dev/null 2>&1 || true
     echo "[SUCCESS] Hardware power saving disabled (snowfox-no-powersave)"
+}
+
+# snowfox_backlight_access
+#   Screen and keyboard brightness are root-only sysfs files. Hand them to the
+#   "video" group (the installer adds the user to it) so the XF86MonBrightness
+#   keys and `brightnessctl` work without sudo, independent of whether the
+#   brightnessctl package's own udev rule is present.
+snowfox_backlight_access() {
+    cat > /etc/udev/rules.d/90-snowfox-backlight.rules <<'UDEV'
+# SnowFoxOS: let the video group change screen / keyboard brightness
+SUBSYSTEM=="backlight", ACTION=="add", RUN+="/bin/chgrp video /sys/class/backlight/%k/brightness", RUN+="/bin/chmod g+w /sys/class/backlight/%k/brightness"
+SUBSYSTEM=="leds", ACTION=="add", KERNEL=="*kbd_backlight*", RUN+="/bin/chgrp video /sys/class/leds/%k/brightness", RUN+="/bin/chmod g+w /sys/class/leds/%k/brightness"
+UDEV
+    udevadm control --reload >/dev/null 2>&1 || true
+    udevadm trigger --action=add --subsystem-match=backlight --subsystem-match=leds >/dev/null 2>&1 || true
+    echo "[SUCCESS] Backlight access for group video (90-snowfox-backlight.rules)"
 }
 
 # snowfox_update_grub
@@ -327,6 +344,7 @@ UDEV
     fi
 
     snowfox_disable_powersave
+    snowfox_backlight_access
     snowfox_update_grub || warn "update-grub problem (see /var/log/snowfox-grub.log)"
     success "Boot parameters set: $params"
 }

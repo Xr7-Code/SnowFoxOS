@@ -12,7 +12,7 @@ wait_apt
 apt-get install -y \
     pipewire pipewire-pulse pipewire-alsa pipewire-audio \
     wireplumber pavucontrol pulseaudio-utils \
-    dbus-user-session alsa-utils rtkit \
+    dbus-user-session alsa-utils alsa-ucm-conf rtkit \
     libspa-0.2-bluetooth bluez-obexd
 
 apt-get remove --purge -y pulseaudio pulseaudio-bluetooth 2>/dev/null || true

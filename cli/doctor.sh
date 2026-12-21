@@ -106,7 +106,13 @@ _doctor_hardware() {
     section "Display & input"
     if compgen -G "/sys/class/backlight/*" >/dev/null; then
         local bl; bl="$(ls /sys/class/backlight | head -1)"
-        row_dot "Backlight" ok "$bl ($(cat /sys/class/backlight/$bl/brightness)/$(cat /sys/class/backlight/$bl/max_brightness))"
+        local blf="/sys/class/backlight/$bl/brightness" blv
+        blv="$(cat "$blf")/$(cat /sys/class/backlight/$bl/max_brightness)"
+        if [[ -w "$blf" ]]; then
+            row_dot "Backlight" ok "$bl ($blv)"
+        else
+            row_dot "Backlight" warn "$bl ($blv) not writable for $(id -un): group video + udev rule needed"
+        fi
     else
         row_dot "Backlight" off "no controllable backlight"
     fi
@@ -145,7 +151,11 @@ _doctor_hardware() {
        && [[ "$(pactl get-default-sink 2>/dev/null)" != *auto_null* ]]; then
         row_dot "Output" ok "$(pactl get-default-sink 2>/dev/null | cut -c1-48)"
     else
-        row_dot "Output" err "no real output device (WirePlumber/PipeWire running?)"
+        if grep -qi 'sof' /proc/asound/cards 2>/dev/null || ! grep -q . /proc/asound/cards 2>/dev/null; then
+            row_dot "Output" err "no sound card: SOF firmware? sudo apt install firmware-sof-signed alsa-ucm-conf"
+        else
+            row_dot "Output" err "no real output device (WirePlumber/PipeWire running?)"
+        fi
     fi
 
     section "Firmware & power saving"
@@ -161,7 +171,10 @@ _doctor_hardware() {
     else
         row_dot "Power saving" warn "kernel defaults (see apply_boot_params)"
     fi
-    systemctl is-active --quiet snowfox-no-powersave 2>/dev/null \
-        && row_dot "no-powersave" ok "service ran" \
-        || row_dot "no-powersave" warn "service not active"
+    # oneshot unit: "active" only with RemainAfterExit, so ask whether it is enabled
+    if systemctl is-enabled --quiet snowfox-no-powersave 2>/dev/null; then
+        row_dot "no-powersave" ok "service enabled"
+    else
+        row_dot "no-powersave" warn "service not enabled"
+    fi
 }
