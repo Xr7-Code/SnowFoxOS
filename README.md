@@ -33,6 +33,8 @@ The installer works through ~10 steps: kernel selection, driver setup, desktop e
 | **Tiling** | <img src="assets/screenshots/nightfox_tiling.png" alt="SnowFoxOS v4 — nightfox tiling layout" width="420"/> | <img src="assets/screenshots/wallpaper_apply_tiling.png" alt="SnowFoxOS v4 — auto-palette tiling layout" width="420"/> |
 | **Floating** | <img src="assets/screenshots/nightfox_floating.png" alt="SnowFoxOS v4 — nightfox floating windows" width="420"/> | <img src="assets/screenshots/wallpaper_apply_floating.png" alt="SnowFoxOS v4 — auto-palette floating windows" width="420"/> |
 
+<sub>Auto-Palette showcase Wallpaper by <b>Sebastian Svenson</b>.</sub>
+
 ---
 
 ## What's new in v4?
