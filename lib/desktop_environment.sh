@@ -119,11 +119,16 @@ export XDG_CURRENT_DESKTOP=i3
 
 xsettingsd &
 
-if [ -f /usr/bin/dbus-launch ]; then
+# Prefer the systemd user bus (dbus-user-session): PipeWire/WirePlumber, bluez
+# and portals all live on it. A second private bus from dbus-launch would
+# split the session in two; it is only the fallback.
+if [ -S "/run/user/$(id -u)/bus" ]; then
+    export DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$(id -u)/bus"
+elif [ -f /usr/bin/dbus-launch ]; then
     eval $(/usr/bin/dbus-launch --sh-syntax --exit-with-session)
-    dbus-update-activation-environment --systemd \
-        DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP QT_QPA_PLATFORMTHEME
 fi
+dbus-update-activation-environment --systemd \
+    DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP QT_QPA_PLATFORMTHEME 2>/dev/null
 
 exec i3
 EOF

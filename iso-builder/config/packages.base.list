@@ -2,6 +2,7 @@
 adwaita-icon-theme
 aide
 aide-common
+alsa-utils
 amd64-microcode
 apt-listchanges
 arc-theme
@@ -19,6 +20,7 @@ cups-bsd
 cups-client
 curl
 dbus
+dbus-user-session
 dbus-x11
 desktop-file-utils
 dkms
@@ -111,6 +113,7 @@ redshift
 rfkill
 ristretto
 rofi
+rtkit
 rxvt-unicode
 scrot
 shared-mime-info
