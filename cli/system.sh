@@ -72,11 +72,15 @@ cmd_update() {
     fi
 
     # ── 1. APT packages ─────────────────────────────────────
-    info "apt-get update"
-    apt-get update -qq || { err "apt-get update failed"; return "$SNOWFOX_EXIT_ERROR"; }
-    info "apt-get upgrade"
-    apt-get upgrade -y || { err "apt-get upgrade failed"; return "$SNOWFOX_EXIT_ERROR"; }
-    ok "APT packages updated"
+    # Behind the spinner stdin is closed, so apt must never ask questions:
+    # non-interactive frontend, keep existing config files on conflicts.
+    export DEBIAN_FRONTEND=noninteractive
+    run_spin "refreshing package lists" apt-get update -qq \
+        || return "$SNOWFOX_EXIT_ERROR"
+    run_spin "upgrading packages" apt-get upgrade -y \
+        -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+        || return "$SNOWFOX_EXIT_ERROR"
+    unset DEBIAN_FRONTEND
 
     # ── 2. SnowFoxOS source update ───────────────────────────
     local src_dir

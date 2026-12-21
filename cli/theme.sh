@@ -31,8 +31,21 @@ cmd_theme() {
         color)      _theme_color "${1:-}" ;;
         check)      theme_check ;;
         reset)      theme_reset "${1:-nightfox}" && ok "reset to nightfox" ;;
-        *)          theme_apply "$sub" && ok "theme applied: $sub" ;;
+        *)          _theme_apply_spin "$sub" ;;
     esac
+}
+
+# Apply a theme behind the spinner. The Papirus folder color step may need
+# the sudo password; ask for it first, in the foreground, so the prompt is
+# not hidden by the animation.
+_theme_apply_spin() {
+    local name="$1"
+    if [[ -t 0 && -t 1 && $EUID -ne 0 ]] && command -v papirus-folders >/dev/null 2>&1 \
+       && ! sudo -n true 2>/dev/null; then
+        info "icon folder color needs sudo (Papirus is system-wide)"
+        sudo -v || true
+    fi
+    run_spin "applying theme: $name" theme_apply "$name" && ok "theme applied: $name"
 }
 
 _theme_list() {
@@ -74,7 +87,7 @@ _theme_gui() {
     local choice
     choice=$(theme_list | cut -f1 | rofi -dmenu -p "Theme")
     if [[ -n "$choice" ]]; then
-        theme_apply "$choice" && ok "theme applied: $choice"
+        _theme_apply_spin "$choice"
     fi
 }
 

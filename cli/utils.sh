@@ -182,6 +182,37 @@ spin_ok()   { _spin_kill; ok "$1"; }
 spin_err()  { _spin_kill; err "$1"; }
 spin_warn() { _spin_kill; warn "$1"; }
 
+# run_spin "<message>" <command> [args...]
+#   Runs a command behind the snowflake spinner and shows the result as
+#   ok/err. Output goes to a temp log, printed (last lines) only on failure.
+#   Never use it for commands that prompt (sudo password, apt questions):
+#   stdin is /dev/null. Without a terminal (pipes, cron) or with
+#   SNOWFOX_NO_SPIN=1 the command just runs with plain output.
+run_spin() {
+    local msg="$1"; shift
+    if [[ ! -t 1 || -n "${SNOWFOX_NO_SPIN:-}" ]]; then
+        info "$msg"
+        "$@"
+        return $?
+    fi
+    local log rc
+    log="$(mktemp)" || { "$@"; return $?; }
+    trap '_spin_kill; rm -f "$log"; trap - INT; return 130' INT
+    spin_start "$msg"
+    "$@" </dev/null >"$log" 2>&1
+    rc=$?
+    _spin_kill
+    trap - INT
+    if (( rc == 0 )); then
+        ok "$msg"
+    else
+        err "$msg failed (exit $rc)"
+        tail -n 15 "$log" | sed "s/^/    /" >&2
+    fi
+    rm -f "$log"
+    return "$rc"
+}
+
 human_bytes() {
     local bytes="${1:-0}"
     if [[ ! "$bytes" =~ ^[0-9]+$ ]]; then

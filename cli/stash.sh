@@ -301,10 +301,9 @@ _stash_install_apt() {
     local pkg="$1"
     _stash_require_root "install $pkg" || return "${SNOWFOX_EXIT_ERROR:-1}"
     header "snowfox stash install $pkg"
-    if apt-get install -y "$pkg"; then
+    if DEBIAN_FRONTEND=noninteractive run_spin "installing $pkg" apt-get install -y "$pkg"; then
         ok "$pkg installed"
     else
-        err "$pkg install failed"
         return "${SNOWFOX_EXIT_ERROR:-1}"
     fi
 }
@@ -313,10 +312,9 @@ _stash_remove_apt() {
     local pkg="$1"
     _stash_require_root "remove $pkg" || return "${SNOWFOX_EXIT_ERROR:-1}"
     header "snowfox stash remove $pkg"
-    if apt-get remove --purge -y "$pkg"; then
+    if DEBIAN_FRONTEND=noninteractive run_spin "removing $pkg" apt-get remove --purge -y "$pkg"; then
         ok "$pkg removed"
     else
-        err "$pkg remove failed"
         return "${SNOWFOX_EXIT_ERROR:-1}"
     fi
 }
