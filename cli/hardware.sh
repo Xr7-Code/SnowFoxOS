@@ -24,6 +24,13 @@ cmd_gpu() {
 cmd_kill() {
     local what="${1:-}"
     case "$what" in
+        mic|cam|all|restore)
+            if [[ $EUID -ne 0 ]]; then
+                err "must be run as root (try: sudo snowfox kill $what)"
+                return "$SNOWFOX_EXIT_ERROR"
+            fi ;;
+    esac
+    case "$what" in
         mic)     _kill_device mic ;;
         cam)     _kill_device cam ;;
         all)     _kill_device mic; _kill_device cam ;;
@@ -41,15 +48,19 @@ cmd_kill() {
 }
 
 _kill_device() {
-    local kind="$1"
+    local kind="$1" mod label
     case "$kind" in
-        mic) modprobe -r snd_usb_audio 2>/dev/null || true
-             echo "install snd_usb_audio /bin/false" > /etc/modprobe.d/snowfox-kill-mic.conf
-             ok "microphone disabled" ;;
-        cam) modprobe -r uvcvideo 2>/dev/null || true
-             echo "install uvcvideo /bin/false" > /etc/modprobe.d/snowfox-kill-cam.conf
-             ok "webcam disabled" ;;
+        mic) mod=snd_usb_audio; label=microphone ;;
+        cam) mod=uvcvideo;      label=webcam ;;
+        *)   return 1 ;;
     esac
+    modprobe -r "$mod" 2>/dev/null || true
+    if echo "install $mod /bin/false" > "/etc/modprobe.d/snowfox-kill-${kind}.conf" 2>/dev/null; then
+        ok "$label disabled"
+    else
+        err "could not write /etc/modprobe.d/snowfox-kill-${kind}.conf — $label not blocked"
+        return "$SNOWFOX_EXIT_ERROR"
+    fi
 }
 
 _restore_devices() {

@@ -116,6 +116,17 @@ case "${1:-}" in
         ;;
 esac
 
+# ─── Uniform --help (never executes the command) ──────────
+case "${1:-}" in
+    update|up|profile|prof|doctor|doc|reset|rst|kill|air|airmode|gpu|stream|\
+    download|dl|fetch|auto|autostart|layout|lay|web|webapp|stash|theme|set|\
+    settings|bt|bluetooth|user|def|defaults|snap)
+        case "${2:-}" in
+            -h|--help|help) cmd_help_topic "$1"; exit $? ;;
+        esac
+        ;;
+esac
+
 # ─── Core Dispatcher ──────────────────────────────────────
 case "${1:-}" in
     # Help

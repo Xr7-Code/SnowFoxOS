@@ -369,6 +369,13 @@ cmd_update() {
 cmd_profile() {
     local which="${1:-}"
     case "$which" in
+        balanced|performance|battery|privacy)
+            if [[ $EUID -ne 0 ]]; then
+                err "must be run as root (try: sudo snowfox profile $which)"
+                return "$SNOWFOX_EXIT_ERROR"
+            fi ;;
+    esac
+    case "$which" in
         ""|list)
             header "snowfox profile"
             info "available: balanced · performance · battery · privacy"

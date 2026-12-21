@@ -6,6 +6,40 @@
 if [[ -n "${_SNOWFOX_CLI_HELP_LOADED:-}" ]]; then return 0 2>/dev/null || true; fi
 _SNOWFOX_CLI_HELP_LOADED=1
 
+# cmd_help_topic <command>  — `snowfox <command> --help`
+# Prints the matching lines of the main help, so every command answers
+# --help the same way and without executing anything.
+cmd_help_topic() {
+    local cmd="$1" kw
+    case "$cmd" in
+        up|update)        kw="update" ;;
+        prof|profile)     kw="profile" ;;
+        doc|doctor)       kw="doctor" ;;
+        rst|reset)        kw="reset" ;;
+        airmode|air)      kw="air" ;;
+        dl|download)      kw="download" ;;
+        autostart|auto)   kw="auto" ;;
+        lay|layout)       kw="layout" ;;
+        webapp|web)       kw="web" ;;
+        wall|wallpaper)   kw="wallpaper" ;;
+        settings|set)     kw="set" ;;
+        bluetooth|bt)     kw="bt" ;;
+        keyboard|kb)      kw="kb" ;;
+        language|lang)    kw="lang" ;;
+        timezone|tz)      kw="tz" ;;
+        defaults|def)     kw="def" ;;
+        *)                kw="$cmd" ;;
+    esac
+    local lines
+    lines="$(cmd_help | sed -e 's/\x1b\[[0-9;]*m//g' | grep -E "^  snowfox ${kw}( |$)")"
+    if [[ -z "$lines" ]]; then
+        err "no help available for: $cmd"
+        return "${SNOWFOX_EXIT_ERROR:-1}"
+    fi
+    header "snowfox $kw"
+    printf '%s\n' "$lines" | while IFS= read -r l; do printf '%s\n' "$l"; done
+}
+
 cmd_help() {
     printf '\n'
     printf '%s%s  SnowFoxOS v4%s\n' "$ACCENT" "$BOLD" "$RESET"
