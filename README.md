@@ -31,7 +31,7 @@ v4 is a substantial rewrite of v3. The core stack (i3, polybar, rofi, PipeWire, 
 
 **foxdock** — a new application dock written in pure C (Xlib + Imlib2). No GTK, no GLib, ~5–10 MB RAM. Left-edge vertical icon bar, hover highlight, palette live-reload via SIGHUP, reads `.desktop` files automatically or uses a hand-crafted `dock.conf`.
 
-**Theme engine v4** — reduced from 31 color tokens to 8 core values + a terminal block. All other values are derived. No alpha/transparency anywhere in the system — a deliberate design rule. Themes are plain `key=value` files in `~/.config/snowfox/themes/`; `snowfox theme <name>` renders all configs (i3, polybar, rofi, kitty, dunst, GTK2/3/4, picom) in-place, idempotently, with an automatic backup. Three bundled themes: **nightfox** (dark, purple accent), **dayfox** (light), **mono** (grey).
+**Theme engine v4** — reduced from 31 color tokens to 8 core values + a terminal block. All other values are derived. No alpha/transparency anywhere in the system — a deliberate design rule. Themes are plain `key=value` files in `~/.config/snowfox/themes/`; `snowfox theme <name>` renders all configs (i3, polybar, rofi, kitty, dunst, GTK2/3/4, picom) in-place, idempotently, with an automatic backup. Three bundled themes: **nightfox** (dark, purple accent), **dayfox** (light), **mono** (grey). Light themes automatically use the light GTK and icon variants (Arc / Papirus-Light), dark themes Arc-Dark / Papirus-Dark; no `GTK_THEME` override is exported, so GTK2/3/4 follow the active theme. The engine also recolors SnowFox Browser.
 
 **Auto-palette from wallpaper** — `snowfox wallpaper auto <path>` extracts dominant colors via ImageMagick, picks bg/accent/fg by contrast ratio (WCAG-inspired), and activates the result as a live theme.
 
@@ -43,7 +43,7 @@ v4 is a substantial rewrite of v3. The core stack (i3, polybar, rofi, PipeWire, 
 
 **Config snapshots** — `snowfox snap save|restore|diff|list` saves and restores the full `~/.config/snowfox/` state.
 
-**Removed from v4:** mesh network module, gaming/AI launcher, Ollama, Tor mode (available via `snowfox stash`), browser pre-selection (Firefox ESR is the default; alternatives via stash), Kitty transparency (design rule: no alpha).
+**Removed from v4:** mesh network module, gaming/AI launcher, Ollama, Tor mode (available via `snowfox stash`), browser pre-selection (SnowFox Browser is the default; alternatives via stash), Kitty transparency (design rule: no alpha).
 
 ---
 
@@ -182,7 +182,7 @@ For comparison (community benchmarks, `free -h` `used` value — not directly co
 
 - **i3 WM** — tiling window manager with permanent gaps, even for a single window; the left edge reserves space for foxdock. Floating windows automatically receive a title bar, accent-colored border, fixed size and centering. Back to tiling: everything is automatically removed.
 - **foxdock** — custom application dock in pure C (Xlib + Imlib2). Left-edge vertical icon bar, hover highlight, palette live-reload via SIGHUP, reads `.desktop` files automatically.
-- **Polybar** — status bar with RAM, battery, network, volume, Bluetooth and system tray. Minimal 2-color design: seamless pills, accent border-bottom, JetBrainsMono Nerd Font.
+- **Polybar** — status bar with RAM, battery, network, volume, Bluetooth and system tray. The volume module is a script (`wpctl` + `pactl subscribe`) rather than polybar's built-in pulseaudio module, which freezes the bar with pipewire-pulse; left-click opens pavucontrol, right-click mutes, scrolling changes volume. Minimal 2-color design: seamless pills, accent border-bottom, JetBrainsMono Nerd Font.
 - **Rofi** — app launcher with SnowFox theme
 - **Kitty** — GPU-accelerated terminal with SnowFox color palette, JetBrainsMono Nerd Font
 - **picom** — compositor with rounded corners and soft shadows. No transparency anywhere — design rule.
@@ -190,7 +190,7 @@ For comparison (community benchmarks, `free -h` `used` value — not directly co
 - **Firefox ESR** — runs underneath SnowFox Browser; plain `firefox-esr` stays available. Alternatives (Chromium, LibreWolf, Brave, qutebrowser, Zen) via `snowfox stash`; Zen is a manual AppImage
 - **PipeWire** — modern audio stack with WirePlumber
 - **Dunst** — notification daemon, themed to the active palette
-- **Theme engine** — 8 core color tokens, everything else derived. `snowfox theme <name>` renders all configs in-place. Three bundled themes: nightfox, dayfox, mono.
+- **Theme engine** — 8 core color tokens, everything else derived. `snowfox theme <name>` renders all configs in-place (including GTK2 menu bars and SnowFox Browser). Three bundled themes: nightfox, dayfox, mono. Run it as your normal user, never with `sudo`.
 - **Auto-palette from wallpaper** — `snowfox wallpaper auto <path>` generates a theme from dominant image colors
 - **Clip-Saver** — keeps clipboard contents active even after closing the source window (`clipnotify` + `xclip`)
 - **Flameshot** — screenshot tool with area selection and annotation
@@ -199,9 +199,10 @@ For comparison (community benchmarks, `free -h` `used` value — not directly co
 - **Stash** — `snowfox stash` to find, inspect and install software by category
 - **Config snapshots** — `snowfox snap` saves and restores the full config state
 - **Live network audit** — `snowfox audit live` refreshes active connections every 2 seconds
-- **fastfetch** — system info with SnowFox logo
+- **fastfetch** — system info with the SnowFox ASCII logo
+- **GRUB theme** — minimalist black SnowFox boot menu
+- **`snowfox up`** — updates the CLI and configs from the `~/SnowFoxOS` git clone (created automatically on the ISO path; cloned from GitHub when online, otherwise a snapshot)
 - **zram** — compressed swap in RAM (lz4, 50%)
-- **tlp** — battery optimization for laptops
 - **earlyoom** — OOM protection, kills on 4% RAM / 10% swap
 - **ufw** — firewall, default-deny incoming
 - **DNS-over-TLS** — via systemd-resolved, Cloudflare + Quad9
@@ -211,7 +212,7 @@ For comparison (community benchmarks, `free -h` `used` value — not directly co
 - **XanMod LTS kernel** — on AVX2-capable CPUs; automatic Debian kernel fallback on older hardware
 - **No power saving** — USB/PCI runtime suspend, PCIe ASPM, SATA link PM, NVMe APST, audio, Wi-Fi and Bluetooth power save and screen blanking are off; CPU governor is `performance`; TLP is not installed. Kernel parameters, module options, udev rules and the `snowfox-no-powersave` service enforce it. `snowfox profile battery` still switches the governor manually
 - **Hybrid GPU freeze fix** — PSR deactivation (`dcfeaturemask=0x8`) and `runpm=0` for AMD+NVIDIA dual-monitor setups
-- **Dark mode** — theme-aware across GTK2/3/4 and Qt
+- **Light/dark mode** — follows the active theme across GTK2/3/4 and Qt
 - **Lock screen** — blurred wallpaper via i3lock, `Super + L`; `xss-lock` also locks before suspend. No automatic idle timer
 - **yt-dlp** — video/audio without browser
 - **redshift** — color temperature adjustment
@@ -416,17 +417,17 @@ including WLAN, username, passwords).
 | Launcher | rofi | App launcher + window switcher |
 | Terminal | Kitty | GPU-accelerated, ligature support |
 | Editor | Geany | Lightweight GUI editor |
-| Browser | Firefox ESR | Debian package, default browser |
+| Browser | SnowFox Browser (own `.deb`) | Default; Firefox ESR underneath |
 | File manager | PCManFM | Lightweight, no Qt |
 | Notifications | dunst | Themeable, low overhead |
 | Network | nmtui / NetworkManager | CLI + TUI, no applet daemon |
 | Display | xrandr (`Super + P` script) | Per-monitor on/off and primary |
 | Screenshots | Flameshot | Area + annotation |
 | Lock screen | i3lock + ImageMagick | Blurred wallpaper lock |
-| Audio | PipeWire + WirePlumber | ALSA/PulseAudio compatible |
+| Audio | PipeWire + WirePlumber | ALSA/PulseAudio compatible; polybar volume via `wpctl` |
 | Fonts | JetBrainsMono Nerd Font | Verified checksum download |
-| Cursor | Bibata Modern Ice | Verified checksum download |
-| Icons | Papirus-Dark | — |
+| Cursor | Bibata Modern Classic | Verified checksum download |
+| Icons | Papirus-Dark / Papirus-Light | Follows the theme |
 | Clipboard | xclip + clip-saver | Keeps clipboard alive after window close |
 | RAM swap | zram (lz4, 50% RAM) | PRIORITY=100, swappiness=10 |
 | OOM guard | earlyoom | Kills on 4% RAM / 10% swap |
@@ -434,14 +435,13 @@ including WLAN, username, passwords).
 | Integrity | AIDE | Custom rules for /usr/bin, /etc, autostart |
 | DNS | systemd-resolved (DoT) | Cloudflare 1.1.1.1 / Quad9 |
 | Updates | unattended-upgrades | Security pocket only, no reboots |
-| Battery | tlp | Laptops only, auto-detected |
 | Night light | redshift | — |
 | Media player | mpv + yt-dlp | — |
 | Screenshot fallback | scrot | — |
 | Brightness | brightnessctl | — |
 | Media control | playerctl | — |
 | Printer | cups | — |
-| GTK theme | Arc-Dark + SnowFox overrides | — |
+| GTK theme | Arc-Dark / Arc + SnowFox overrides | Follows the theme (dark/light) |
 | Thermal | thermald | Laptops only, auto-detected |
 | GPU driver (NVIDIA) | Debian non-free, chosen by `nvidia-detect` | DKMS, no CUDA; Nouveau if no driver fits |
 | Bluetooth UI | bluetui | Optional (`snowfox stash`) on the ISO path |
