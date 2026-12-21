@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # ============================================================
-#  SnowFoxOS v4 — CLI: stash (Modular Package & Repo Manager)
+#  SnowFoxOS v4 — CLI: stash (package manager front-end)
 # ============================================================
-#  Supports both standard APT packages AND external SnowFox
-#  add-on repositories (snowfox-* or full git URLs).
+#  Front-end for APT (Debian 12 repositories only) and for
+#  external SnowFox add-on repositories (snowfox-* or git URLs).
+#  It never recommends software: it searches, inspects, installs
+#  and removes what the user names, and only what really exists in
+#  the configured repositories.
 #
 #  How repo packages work:
 #   - Installed repos live in: /usr/local/share/snowfox/stash/<name>
@@ -25,18 +28,33 @@ readonly _STASH_BIN_DIR="/usr/local/bin"
 readonly _STASH_PLUGIN_DIR="/usr/local/lib/snowfox/plugins"
 
 cmd_stash() {
+    local -a args=()
+    local a
+    for a in "$@"; do
+        case "$a" in
+            -y|--yes) export SNOWFOX_ASSUME_YES=1 ;;
+            *)        args+=("$a") ;;
+        esac
+    done
+    set -- "${args[@]}"
+
     local sub="${1:-}"; shift || true
     case "$sub" in
-        "")             _stash_categories ;;
-        list|ls)        _stash_list_installed ;;
-        find|search)    _stash_find "${1:-}" ;;
-        info)           _stash_info "${1:-}" ;;
-        install|add)    _stash_dispatch_install "$@" ;;
-        update|upgrade) _stash_dispatch_update "$@" ;;
-        remove|rm)      _stash_dispatch_remove "$@" ;;
-        addons|plugins) _stash_list_addons ;;
-        browser)        _stash_browser ;;
-        *)              _stash_category "$sub" ;;
+        "")                    _stash_overview ;;
+        list|ls)               _stash_list_installed "${1:-}" ;;
+        find|search)           _stash_find "$@" ;;
+        info|show)             _stash_info "${1:-}" ;;
+        install|add)           _stash_dispatch_install "$@" ;;
+        update|upgrade)        _stash_dispatch_update "$@" ;;
+        remove|rm|uninstall)   _stash_dispatch_remove "$@" ;;
+        clean)                 _stash_clean ;;
+        addons|plugins)        _stash_list_addons ;;
+        -h|--help|help)        cmd_help_topic stash ;;
+        *)
+            err "unknown stash command: $sub"
+            info "try: snowfox stash --help"
+            return "${SNOWFOX_EXIT_ERROR:-1}"
+            ;;
     esac
 }
 
@@ -94,60 +112,56 @@ _stash_export_env() {
     export SNOWFOX_REAL_HOME="${real_home:-/root}"
 }
 
-# ── Overview & Categories ────────────────────────────────────
+# ── Overview ─────────────────────────────────────────────────
 
-_stash_categories() {
+_stash_overview() {
     header "snowfox stash"
-    row "browser"    "Firefox ESR, Chromium, LibreWolf, Zen, Brave, qutebrowser"
-    row "media"      "mpv, vlc, gimp, obs-studio, yt-dlp"
-    row "office"     "libreoffice, onlyoffice-desktopeditors"
-    row "dev"        "vscodium, geany, git"
-    row "privacy"    "tor, torsocks, librewolf"
-    row "games"      "steam, gamemode, mangohud"
-    row "addons"     "Installed & available snowfox-* modular extensions"
-    echo ""
-    info "snowfox stash install <pkg|snowfox-name|git-url>"
-    info "snowfox stash update [snowfox-name]   update add-ons"
-    info "snowfox stash remove <pkg|snowfox-name>"
-    info "snowfox stash addons                  list installed SnowFox add-ons"
+    local manual addons=0 upgradable
+    manual="$(apt-mark showmanual 2>/dev/null | wc -l)"
+    [[ -d "$_STASH_STATE_DIR" ]] && addons="$(find "$_STASH_STATE_DIR" -maxdepth 1 -name '*.meta' 2>/dev/null | wc -l)"
+    upgradable="$(apt list --upgradable 2>/dev/null | grep -c upgradable)"
+    row "installed (manual)" "$manual packages"
+    row "SnowFox add-ons"    "$addons"
+    row "upgradable"         "$upgradable (as of the last apt update)"
+    printf '\n'
+    hint "find <query>      search the Debian repositories"
+    hint "info <name>       details, version, size, dependencies"
+    hint "install <name>    install (shows download size first)"
+    hint "remove <name>     remove incl. configuration"
+    hint "list              what you installed yourself"
+    hint "upgrade [name]    upgrade everything, or one package"
+    hint "clean             remove unneeded packages and the apt cache"
+    hint "addons            SnowFox add-ons (snowfox-* or git URL)"
 }
 
-_stash_browser() {
-    header "snowfox stash browser"
-    info "v4 default: Firefox ESR (§3b)"
-    info "  sudo apt install firefox-esr"
-    info "Alternatives:"
-    info "  LibreWolf    → snowfox stash install librewolf"
-    info "  Chromium     → snowfox stash install chromium"
-    info "  Brave        → requires own repo (snowfox stash info brave-browser)"
-    info "  Zen Browser  → manual (AppImage)"
-    info "  qutebrowser  → snowfox stash install qutebrowser"
+# Candidate version of an apt package; empty if it does not exist (or is virtual).
+_stash_candidate() {
+    local c
+    c="$(LC_ALL=C apt-cache policy "$1" 2>/dev/null | awk '/Candidate:/ {print $2; exit}')"
+    [[ -n "$c" && "$c" != "(none)" ]] && printf '%s' "$c"
 }
 
-_stash_category() {
-    local cat="$1"
-    header "snowfox stash $cat"
-    case "$cat" in
-        browser) _stash_browser ;;
-        addons)  _stash_list_addons ;;
-        media)   apt-cache search --names-only '^(mpv|vlc|gimp|obs-studio|yt-dlp)$' 2>/dev/null \
-                     | while IFS=' - ' read -r p d; do row "$p" "$d"; done ;;
-        office)  apt-cache search --names-only '^(libreoffice|onlyoffice)$' 2>/dev/null \
-                     | while IFS=' - ' read -r p d; do row "$p" "$d"; done ;;
-        dev)     apt-cache search --names-only '^(vscodium|geany|git)$' 2>/dev/null \
-                     | while IFS=' - ' read -r p d; do row "$p" "$d"; done ;;
-        privacy) apt-cache search --names-only '^(tor|torsocks|librewolf)$' 2>/dev/null \
-                     | while IFS=' - ' read -r p d; do row "$p" "$d"; done ;;
-        games)   apt-cache search --names-only '^(steam|gamemode|mangohud)$' 2>/dev/null \
-                     | while IFS=' - ' read -r p d; do row "$p" "$d"; done ;;
-        *)       err "unknown category: $cat"; return "${SNOWFOX_EXIT_ERROR:-1}" ;;
-    esac
+_stash_is_installed() {
+    dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q "install ok installed"
+}
+
+# "not found" message with the closest real names — never guessed names.
+_stash_not_found() {
+    local pkg="$1" near
+    err "$pkg: not available in the configured Debian repositories"
+    near="$(apt-cache search --names-only "$pkg" 2>/dev/null | awk '{print $1}' | head -n 5 | tr '\n' ' ')"
+    [[ -n "$near" ]] && info "similar: $near"
+    info "search: snowfox stash find <query>"
 }
 
 # ── Listing & Inspection ─────────────────────────────────────
 
 _stash_list_addons() {
     header "snowfox stash addons"
+    _stash_list_addons_body
+}
+
+_stash_list_addons_body() {
     local found=0
 
     if [[ -d "$_STASH_STATE_DIR" ]]; then
@@ -175,33 +189,58 @@ _stash_list_addons() {
 
     if [[ $found -eq 0 ]]; then
         info "no SnowFox add-ons installed yet"
-        info "example: sudo snowfox stash install snowfox-ai"
+        info "add-ons: sudo snowfox stash install snowfox-<name>  (or a git URL)"
     fi
 }
 
 _stash_list_installed() {
-    header "snowfox stash list — SnowFox Add-ons"
-    _stash_list_addons
+    local filter="${1:-}"
+    header "snowfox stash list — SnowFox add-ons"
+    _stash_list_addons_body
 
-    header "snowfox stash list — APT Packages"
-    local list
-    list=$(apt-mark showmanual 2>/dev/null)
-    if [[ -z "$list" ]]; then
+    header "snowfox stash list — packages you installed"
+    local -a pk=()
+    mapfile -t pk < <(apt-mark showmanual 2>/dev/null | sort)
+    if [[ ${#pk[@]} -eq 0 ]]; then
         info "no manually installed apt packages"
         return 0
     fi
-    printf '%s\n' "$list" | while IFS= read -r p; do
-        row "$p" ""
+    local p v d n=0
+    for p in "${pk[@]}"; do
+        [[ -n "$filter" && "$p" != *"$filter"* ]] && continue
+        v="$(dpkg-query -W -f='${Version}' "$p" 2>/dev/null | cut -c1-16)"
+        d="$(dpkg-query -W -f='${binary:Summary}' "$p" 2>/dev/null | cut -c1-48)"
+        printf '  %s%-26s%s %s%-16s%s %s%s%s\n' "$FG" "$p" "$RESET" "$FG_DIM" "$v" "$RESET" "$FG_DIM" "$d" "$RESET"
+        n=$((n + 1))
     done
+    divider
+    info "$n packages${filter:+ matching \"$filter\"}"
 }
 
 _stash_find() {
-    local query="${1:-}"
+    local query="$*"
     [[ -z "$query" ]] && { err "usage: snowfox stash find <query>"; return "${SNOWFOX_EXIT_ERROR:-1}"; }
     header "snowfox stash find $query"
-    apt-cache search --names-only "$query" 2>/dev/null | head -n 30 | while IFS=' - ' read -r pkg desc; do
-        row "$pkg" "$desc"
-    done
+    local out n=0 pkg desc cand mark
+    # names first, then descriptions; only packages with an installable candidate
+    out="$( { apt-cache search --names-only -- "$query" 2>/dev/null
+              apt-cache search -- "$query" 2>/dev/null; } | awk '!seen[$1]++' )"
+    while IFS= read -r line; do
+        [[ -z "$line" ]] && continue
+        pkg="${line%% - *}"; desc="${line#* - }"
+        cand="$(_stash_candidate "$pkg")"
+        [[ -z "$cand" ]] && continue
+        if _stash_is_installed "$pkg"; then mark="${GREEN}●${RESET}"; else mark="${FG_DIM}○${RESET}"; fi
+        printf '  %s %s%-28s%s %s%-18s%s %s%s%s\n' "$mark" "$FG" "$pkg" "$RESET" "$FG_DIM" "${cand:0:18}" "$RESET" "$FG_DIM" "${desc:0:40}" "$RESET"
+        n=$((n + 1))
+        (( n >= 30 )) && break
+    done <<<"$out"
+    if (( n == 0 )); then
+        info "nothing found for \"$query\" in the Debian repositories"
+    else
+        divider
+        info "● installed   ○ available   ·   snowfox stash info <name>"
+    fi
 }
 
 _stash_info() {
@@ -237,14 +276,29 @@ _stash_info() {
         return 0
     fi
 
+    local cand
+    cand="$(_stash_candidate "$target")"
+    [[ -z "$cand" ]] && { _stash_not_found "$target"; return "${SNOWFOX_EXIT_ERROR:-1}"; }
+
     header "snowfox stash info $target"
-    apt-cache show "$target" 2>/dev/null | awk '
-        /^Package:/        {print "  package:  " $2}
-        /^Version:/        {print "  version:  " $2}
-        /^Installed-Size:/ {print "  size:     " $2 " KB"}
-        /^Description:/    {found=1; print "  desc:     " substr($0,14); next}
-        found && /^ /      {print "            " substr($0,2)}
-    ' | head -n 20
+    local show
+    show="$(LC_ALL=C apt-cache show "$target" 2>/dev/null | awk 'BEGIN{RS="";ORS=""} NR==1{print}')"
+    _f() { awk -v k="$1" -F': ' '$1==k {sub(/^[^:]*: /,""); print; exit}' <<<"$show"; }
+    row "package"  "$target"
+    row "version"  "$cand"
+    row "section"  "$(_f Section)"
+    row "size"     "$(( $(_f Installed-Size) )) KB installed"
+    row "homepage" "$(_f Homepage)"
+    local deps
+    deps="$(_f Depends | sed 's/ ([^)]*)//g; s/ | /|/g' | cut -c1-70)"
+    [[ -n "$deps" ]] && row "depends" "$deps"
+    if _stash_is_installed "$target"; then
+        row_dot "status" ok "installed ($(dpkg-query -W -f='${Version}' "$target"))"
+    else
+        row_dot "status" off "not installed"
+    fi
+    printf '\n'
+    awk '/^Description(-en)?:/{f=1; print "  " substr($0, index($0,":")+2); next} f && /^ /{print "  " substr($0,2)} f && !/^ /{exit}' <<<"$show" | head -n 8
 }
 
 # ── Dispatchers: APT vs. Modular Repo ───────────────────────
@@ -271,12 +325,12 @@ _stash_dispatch_update() {
         return "${SNOWFOX_EXIT_ERROR:-1}"
     fi
     if [[ -z "$target" ]]; then
-        _stash_update_all_repos
+        [[ -d "$_STASH_STATE_DIR" ]] && compgen -G "$_STASH_STATE_DIR/*.meta" >/dev/null && _stash_update_all_repos
+        _stash_upgrade_apt
     elif _stash_is_repo_target "$target"; then
         _stash_install_repo "$target"
     else
-        _stash_require_root "update $target" || return "${SNOWFOX_EXIT_ERROR:-1}"
-        apt-get update && apt-get install --only-upgrade -y "$target"
+        _stash_upgrade_apt "$target"
     fi
 }
 
@@ -297,10 +351,43 @@ _stash_dispatch_remove() {
 
 # ── Standard APT Install / Remove ───────────────────────────
 
+# Prints "<n> packages, <download>, <disk>" for an apt simulation (-s).
+_stash_sim_summary() {
+    local sim="$1" n dl disk
+    n="$(grep -c '^Inst ' <<<"$sim")"
+    dl="$(sed -n 's/^Need to get \(.*\) of archives\./\1/p' <<<"$sim" | head -1)"
+    disk="$(sed -n 's/^After this operation, \(.*\) of additional disk space will be used\./+\1/p; s/^After this operation, \(.*\) disk space will be freed\./-\1/p' <<<"$sim" | head -1)"
+    printf '%s packages' "$n"
+    [[ -n "$dl"   ]] && printf ', download %s' "$dl"
+    [[ -n "$disk" ]] && printf ', disk %s' "$disk"
+}
+
 _stash_install_apt() {
     local pkg="$1"
     _stash_require_root "install $pkg" || return "${SNOWFOX_EXIT_ERROR:-1}"
     header "snowfox stash install $pkg"
+
+    if [[ -z "$(_stash_candidate "$pkg")" ]]; then
+        _stash_not_found "$pkg"
+        return "${SNOWFOX_EXIT_ERROR:-1}"
+    fi
+    if _stash_is_installed "$pkg"; then
+        ok "$pkg is already installed ($(dpkg-query -W -f='${Version}' "$pkg"))"
+        return 0
+    fi
+
+    local sim
+    sim="$(LC_ALL=C apt-get -s install "$pkg" 2>&1)" || {
+        err "$pkg cannot be installed:"
+        printf '%s\n' "$sim" | grep -E '^(E:|The following packages have unmet|  )' | head -n 8 | sed 's/^/    /' >&2
+        return "${SNOWFOX_EXIT_ERROR:-1}"
+    }
+    row "package" "$pkg $(_stash_candidate "$pkg")"
+    row "adds"    "$(_stash_sim_summary "$sim")"
+    if ! ask_confirm "install $pkg?" y; then
+        info "aborted"
+        return 0
+    fi
     if DEBIAN_FRONTEND=noninteractive run_spin "installing $pkg" apt-get install -y "$pkg"; then
         ok "$pkg installed"
     else
@@ -312,11 +399,60 @@ _stash_remove_apt() {
     local pkg="$1"
     _stash_require_root "remove $pkg" || return "${SNOWFOX_EXIT_ERROR:-1}"
     header "snowfox stash remove $pkg"
+
+    if ! _stash_is_installed "$pkg"; then
+        err "$pkg is not installed"
+        return "${SNOWFOX_EXIT_ERROR:-1}"
+    fi
+    local sim
+    sim="$(LC_ALL=C apt-get -s remove --purge "$pkg" 2>&1)"
+    local also
+    also="$(grep '^Remv ' <<<"$sim" | awk '{print $2}' | grep -vx "$pkg" | tr '\n' ' ')"
+    row "package" "$pkg"
+    row "frees"   "$(_stash_sim_summary "$sim" | sed 's/^[0-9]* packages, //; s/download [^,]*, \?//')"
+    [[ -n "$also" ]] && warn "also removes: $also"
+    if ! ask_confirm "remove $pkg (including its configuration)?" n; then
+        info "aborted"
+        return 0
+    fi
     if DEBIAN_FRONTEND=noninteractive run_spin "removing $pkg" apt-get remove --purge -y "$pkg"; then
         ok "$pkg removed"
+        info "unneeded dependencies: snowfox stash clean"
     else
         return "${SNOWFOX_EXIT_ERROR:-1}"
     fi
+}
+
+_stash_clean() {
+    _stash_require_root "clean" || return "${SNOWFOX_EXIT_ERROR:-1}"
+    header "snowfox stash clean"
+    DEBIAN_FRONTEND=noninteractive run_spin "removing unneeded packages" apt-get autoremove --purge -y || return "${SNOWFOX_EXIT_ERROR:-1}"
+    run_spin "clearing the apt cache" apt-get clean || return "${SNOWFOX_EXIT_ERROR:-1}"
+    ok "clean"
+}
+
+_stash_upgrade_apt() {
+    local target="${1:-}"
+    _stash_require_root "upgrade${target:+ $target}" || return "${SNOWFOX_EXIT_ERROR:-1}"
+    header "snowfox stash upgrade${target:+ $target}"
+    export DEBIAN_FRONTEND=noninteractive
+    run_spin "refreshing package lists" apt-get update -qq || return "${SNOWFOX_EXIT_ERROR:-1}"
+    if [[ -n "$target" ]]; then
+        if ! _stash_is_installed "$target"; then
+            err "$target is not installed"; return "${SNOWFOX_EXIT_ERROR:-1}"
+        fi
+        run_spin "upgrading $target" apt-get install --only-upgrade -y "$target" || return "${SNOWFOX_EXIT_ERROR:-1}"
+    else
+        local sim
+        sim="$(LC_ALL=C apt-get -s upgrade 2>&1)"
+        if ! grep -q '^Inst ' <<<"$sim"; then ok "everything is up to date"; return 0; fi
+        row "upgrades" "$(_stash_sim_summary "$sim")"
+        ask_confirm "upgrade all packages?" y || { info "aborted"; return 0; }
+        run_spin "upgrading packages" apt-get upgrade -y \
+            -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+            || return "${SNOWFOX_EXIT_ERROR:-1}"
+    fi
+    ok "done"
 }
 
 # ── Modular SnowFox Repository Engine ───────────────────────

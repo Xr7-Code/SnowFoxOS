@@ -136,7 +136,7 @@ case "${1:-}" in
     status|st)            cmd_status "${@:2}" ;;
     update|up)            cmd_update ;;
     profile|prof)         cmd_profile "${2:-}" ;;
-    doctor|doc)           cmd_doctor ;;
+    doctor|doc)           cmd_doctor "${2:-}" ;;
     reset|rst)            cmd_reset ;;
 
     # Hardware & privacy

@@ -58,6 +58,7 @@ cmd_help() {
     _help_item "snowfox update"               "Update system & CLI"
     _help_item "snowfox profile <name>"       "balanced · performance · battery · privacy"
     _help_item "snowfox doctor"               "Diagnostics"
+    _help_item "snowfox doctor hw"            "Hardware check: battery, Wi-Fi, audio, touchpad …"
     _help_item "snowfox reset"                "Factory reset"
     printf '\n'
 
@@ -93,12 +94,15 @@ cmd_help() {
     printf '\n'
 
     _help_group "Stash — Package Manager"
-    _help_item "snowfox stash"                "Show categories"
-    _help_item "snowfox stash <category>"     "List packages in category"
-    _help_item "snowfox stash find <query>"   "Search apt"
-    _help_item "snowfox stash install <pkg>"  "Install a package"
-    _help_item "snowfox stash list"           "List installed apps"
-    _help_item "snowfox stash remove <pkg>"   "Remove a package"
+    _help_item "snowfox stash"                "Overview (counts, usage)"
+    _help_item "snowfox stash find <query>"   "Search the Debian repositories"
+    _help_item "snowfox stash info <pkg>"     "Version, size, dependencies, status"
+    _help_item "snowfox stash install <pkg>"  "Install (shows size, asks first; -y skips)"
+    _help_item "snowfox stash remove <pkg>"   "Remove including configuration"
+    _help_item "snowfox stash list [filter]"  "Packages you installed + add-ons"
+    _help_item "snowfox stash upgrade [pkg]"  "Upgrade all packages or one"
+    _help_item "snowfox stash clean"          "Autoremove + clear apt cache"
+    _help_item "snowfox stash addons"         "SnowFox add-ons (snowfox-* / git URL)"
     printf '\n'
 
     _help_group "Settings"

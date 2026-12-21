@@ -60,10 +60,10 @@ cmd_fetch() {
     row "URL" "$URL"
     row "Destination" "$OUTDIR"
     row "Connections" "16 parallel"
-    echo ""
+    printf '\n'
 
     info "Starting download..."
-    echo ""
+    printf '\n'
 
     aria2c \
         --max-connection-per-server=16 \
@@ -77,10 +77,10 @@ cmd_fetch() {
         "$URL"
 
     if [[ $? -eq 0 ]]; then
-        echo ""
+        printf '\n'
         ok "Download complete: $OUTDIR"
     else
-        echo ""
+        printf '\n'
         err "Download failed."
         return "$SNOWFOX_EXIT_ERROR"
     fi
@@ -107,12 +107,12 @@ cmd_download() {
     else
         row "Cookies" "loaded" "$GREEN"
     fi
-    echo ""
+    printf '\n'
 
     echo -e "  ${CYAN}1${RESET}) Video (best quality)"
     echo -e "  ${CYAN}2${RESET}) Audio only (mp3)"
     echo -e "  ${CYAN}3${RESET}) Audio only (opus, smaller)"
-    echo ""
+    printf '\n'
     read -rp "  Format [1-3]: " FORMAT
 
     mkdir -p "$DOWNLOAD_DIR"
@@ -124,7 +124,7 @@ cmd_download() {
         "${COOKIE_OPT[@]}"
     )
 
-    echo ""
+    printf '\n'
 
     case "$FORMAT" in
         1)
@@ -160,10 +160,10 @@ cmd_download() {
     esac
 
     if [[ $? -eq 0 ]]; then
-        echo ""
+        printf '\n'
         ok "Saved to: $DOWNLOAD_DIR"
     else
-        echo ""
+        printf '\n'
         err "Download failed. Try: yt-dlp --update"
         return "$SNOWFOX_EXIT_ERROR"
     fi
@@ -218,7 +218,7 @@ cmd_stream() {
             echo -e "  ${CYAN}$((i+1))${RESET}) $title"
         done
         divider
-        echo ""
+        printf '\n'
 
         read -rp "  Select [1-${#RESULTS[@]}]: " CHOICE
         [[ -z "$CHOICE" || ! "$CHOICE" =~ ^[0-9]+$ ]] && return 0
@@ -242,14 +242,14 @@ cmd_stream() {
         EXTRA_OPTS="--no-video"
     fi
 
-    echo ""
+    printf '\n'
     echo -e "  ${ACCENT}${BOLD}mpv controls:${RESET}"
     echo -e "    ${CYAN}Space${RESET}       —  Pause / Play"
     echo -e "    ${CYAN}9 / 0${RESET}       —  Volume down / up"
     echo -e "    ${CYAN}m${RESET}           —  Mute"
     echo -e "    ${CYAN}← / →${RESET}       —  10 seconds back / forward"
     echo -e "    ${CYAN}q${RESET}           —  Quit"
-    echo ""
+    printf '\n'
 
     info "Starting stream..."
     mpv \

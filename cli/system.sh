@@ -38,7 +38,7 @@ _snowfox_source_dir() {
         echo "/usr/local/share/snowfox"
         return
     fi
-    echo ""
+    printf '\n'
 }
 
 # ---------------------------------------------------------------------------

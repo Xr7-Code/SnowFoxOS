@@ -187,7 +187,7 @@ For comparison (community benchmarks, `free -h` `used` value — not directly co
 - **Kitty** — GPU-accelerated terminal with SnowFox color palette, JetBrainsMono Nerd Font
 - **picom** — compositor with rounded corners and soft shadows. No transparency anywhere — design rule.
 - **SnowFox Browser** — default browser, own `.deb` ([SnowFox-Browser](https://github.com/Xr7-Code/SnowFox-Browser)): separate Firefox ESR profile with nightfox theme, vertical tabs, uBlock Origin; fetched checksum-verified (bundled in the ISO)
-- **Firefox ESR** — runs underneath SnowFox Browser; plain `firefox-esr` stays available. Alternatives (Chromium, LibreWolf, Brave, qutebrowser, Zen) via `snowfox stash`; Zen is a manual AppImage
+- **Firefox ESR** — runs underneath SnowFox Browser; plain `firefox-esr` stays available. Other browsers that exist in the Debian repositories (for example `chromium`, `qutebrowser`) can be installed with `snowfox stash`
 - **PipeWire** — modern audio stack with WirePlumber
 - **Dunst** — notification daemon, themed to the active palette
 - **Theme engine** — 8 core color tokens, everything else derived. `snowfox theme <name>` renders all configs in-place (including GTK2 menu bars and SnowFox Browser). Three bundled themes: nightfox, dayfox, mono. Run it as your normal user, never with `sudo`.
@@ -196,7 +196,7 @@ For comparison (community benchmarks, `free -h` `used` value — not directly co
 - **Flameshot** — screenshot tool with area selection and annotation
 - **Geany** — lightweight code editor (VSCodium optional via stash)
 - **WebApps** — `snowfox web add <name> <url>` creates isolated browser instances with app-like appearance
-- **Stash** — `snowfox stash` to find, inspect and install software by category
+- **Stash** — `snowfox stash` is a thin front-end for APT: search, inspect, install (with download size and confirmation), remove, upgrade, clean. It never recommends software and only offers packages that exist in the configured Debian 12 repositories
 - **Config snapshots** — `snowfox snap` saves and restores the full config state
 - **Live network audit** — `snowfox audit live` refreshes active connections every 2 seconds
 - **fastfetch** — system info with the SnowFox ASCII logo
@@ -233,6 +233,7 @@ For comparison (community benchmarks, `free -h` `used` value — not directly co
 | `snowfox update` / `up` | Update system & CLI (including yt-dlp) |
 | `snowfox profile [name]` | Switch profile: balanced, performance, battery, privacy |
 | `snowfox doctor` / `doc` | Diagnostics: RAM, drivers, configs |
+| `snowfox doctor hw` | Hardware check (laptop): battery, suspend, backlight, touchpad, Wi-Fi, audio, firmware |
 | `snowfox reset` / `rst` | Factory reset — resets to minimal Debian state, deletes all data |
 
 ### Hardware & Privacy
@@ -267,10 +268,14 @@ For comparison (community benchmarks, `free -h` `used` value — not directly co
 
 | Command | Description |
 |---|---|
-| `snowfox stash` | Software stash: overview of categories |
-| `snowfox stash <category>` | List software in a category |
-| `snowfox stash find <term>` | Search for software |
-| `snowfox stash install <name>` | Install software |
+| `snowfox stash` | Overview: installed packages, add-ons, upgradable |
+| `snowfox stash find <term>` | Search the Debian repositories (● installed, ○ available) |
+| `snowfox stash info <name>` | Version, size, dependencies, status |
+| `snowfox stash install <name>` | Install; shows size first, `-y` skips the question |
+| `snowfox stash remove <name>` | Remove including configuration |
+| `snowfox stash list [filter]` | Packages you installed yourself + add-ons |
+| `snowfox stash upgrade [name]` | Upgrade all packages or one |
+| `snowfox stash clean` | Autoremove and clear the apt cache |
 | `snowfox snap [save\|restore\|diff\|list]` | Config snapshots |
 | `snowfox web [add\|list\|open\|remove]` | Manage web apps |
 | `snowfox auto [list\|enable\|disable]` | Manage autostart |

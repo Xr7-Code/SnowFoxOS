@@ -143,7 +143,7 @@ _audit_snapshot() {
     if ! _audit_can_see_processes; then
         info "Process names are not visible (need root or CAP_NET_ADMIN)."
         info "For full output: sudo snowfox audit"
-        echo ""
+        printf '\n'
     fi
 
     divider
@@ -158,7 +158,7 @@ _audit_snapshot() {
         divider
         err "ss failed (exit $ss_rc) — cannot audit connections."
         err "Try: sudo snowfox audit"
-        echo ""
+        printf '\n'
         return 1
     fi
 
@@ -170,7 +170,7 @@ _audit_snapshot() {
     else
         info "$_p_count active connection(s)."
     fi
-    echo ""
+    printf '\n'
     return 0
 }
 
@@ -180,7 +180,7 @@ _audit_live() {
     if ! _audit_can_see_processes; then
         info "Process names are not visible (need root or CAP_NET_ADMIN)."
         info "For full output: sudo snowfox audit live"
-        echo ""
+        printf '\n'
     fi
 
     info "Live audit — press Ctrl+C to exit."
