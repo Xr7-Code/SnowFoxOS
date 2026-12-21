@@ -35,7 +35,7 @@ The installer works through ~10 steps: kernel selection, driver setup, desktop e
 
 <sub>Left: bundled <b>nightfox</b> theme (i3, Polybar, foxdock, Rofi/Kitty). Right: live palette derived from the wallpaper via <code>snowfox wallpaper auto</code> (no alpha/transparency).</sub>
 
---
+---
 
 ## What's new in v4?
 
