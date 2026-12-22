@@ -1279,7 +1279,7 @@ theme_apply() {
         # handles monitor detection and kills the old instance.
         local polybar_launch="${CONFIG_ROOT:-${TARGET_HOME:-$HOME}/.config}/polybar/launch.sh"
         if [[ -x "$polybar_launch" && -n "${DISPLAY:-}" ]]; then
-            bash "$polybar_launch" </dev/null >/dev/null 2>&1 &
+            ( setsid bash "$polybar_launch" </dev/null >/dev/null 2>&1 & )
         elif [[ -x "$polybar_launch" ]]; then
             :   # no X session (e.g. first-boot setup): polybar starts with i3
         else

@@ -13,14 +13,13 @@
 #    1. resize image to <= 256 px on the long edge
 #    2. extract 8 dominant colours WITH area weights (histogram)
 #    3. pick bg = neutral colour with largest area share
-#       → mode (dark/light) is derived from bg luma, not the other way round
+#       → mode (dark/light) is derived from bg luminance, not the other way round
 #    4. pick accent = most saturated colour with contrast >= 2.5 vs bg
-#    5. derive accent2/accent3 by hue shift
-#    6. fg / fg_dim strictly follow mode
-#    7. write ~/.config/snowfox/themes/wallpaper-auto.theme
-#       (including `dark = true|false`)
-#    8. activate via theme_apply
-#    9. log source + mode in ~/.config/snowfox/wallpaper.conf
+#    5. tone bg and adjust fg/accents until they are readable (WCAG contrast)
+#    6. map the accent to a Papirus folder colour
+#    7. write ~/.config/snowfox/themes/wallfox.theme (same format as
+#       nightfox/dayfox) and set the wallpaper
+#    8. apply it exactly like `snowfox theme wallfox`
 # ============================================================
 
 if [[ -n "${_SNOWFOX_CLI_WALLPAPER_LOADED:-}" ]]; then return 0 2>/dev/null || true; fi
@@ -40,7 +39,7 @@ fi
 
 WALL_DIR="${WALL_DIR:-$HOME/Pictures/wallpapers}"
 WALL_CONF="${WALL_CONF:-$HOME/.config/snowfox/wallpaper.conf}"
-WALL_THEME_NAME="wallpaper-auto"
+WALL_THEME_NAME="wallfox"
 WALL_THEME_PATH="${THEME_DIR:-$HOME/.config/snowfox/themes}/${WALL_THEME_NAME}.theme"
 
 # ── Dispatcher ─────────────────────────────────────────────
@@ -63,7 +62,7 @@ Usage: snowfox wallpaper [subcommand]
   (none) | gui   Rofi picker (wallpapers + "auto" toggle)
   list           list wallpapers in ~/Pictures/wallpapers
   set <path>     set the wallpaper via feh
-  auto <path>    derive a theme (incl. dark/light mode) and activate it
+  auto <path>    set wallpaper, write wallfox.theme from it and apply it
 EOF
 }
 
@@ -135,17 +134,32 @@ _wall_gui() {
         local current=""
         [[ -f "$WALL_CONF" ]] && current="$(sed -n 's/^source=//p' "$WALL_CONF" | tail -n1)"
         if [[ -n "$current" && -f "$current" ]]; then
-            _wall_auto "$current"
+            _wall_gui_auto "$current"
         else
             local pick
             pick=$(printf '%s\n' "${entries[@]}" | rofi -dmenu -p "auto from")
             [[ -z "$pick" ]] && return 0
-            _wall_auto "$WALL_DIR/$pick"
+            _wall_gui_auto "$WALL_DIR/$pick"
         fi
-        return 0
+        return
     fi
 
     _wall_set "$WALL_DIR/$choice"
+}
+
+# Rofi has no terminal, so sudo could not ask for the password and the folder
+# icons would keep their old colour. In that case run the very same command
+# in a terminal window.
+_wall_gui_auto() {
+    local img="$1"
+    if [[ ! -t 0 ]] && command -v papirus-folders >/dev/null 2>&1 \
+       && command -v kitty >/dev/null 2>&1 && ! sudo -n true 2>/dev/null; then
+        kitty --title "SnowFox wallpaper theme" -e bash -c \
+            'snowfox wallpaper auto "$1" || read -rp "failed - press Enter to close"' \
+            _ "$img"
+        return
+    fi
+    _wall_auto "$img"
 }
 
 # ── auto ───────────────────────────────────────────────────
@@ -158,7 +172,7 @@ _wall_auto() {
         err "ImageMagick (convert) not installed"
         return 1
     fi
-    if [[ -z "${THEME_DIR:-}" ]] || ! declare -F theme_apply >/dev/null 2>&1; then
+    if [[ -z "${THEME_DIR:-}" ]] || ! declare -F cmd_theme >/dev/null 2>&1; then
         err "theme engine not loaded"
         return 1
     fi
@@ -218,14 +232,11 @@ _wall_auto() {
         warn "no neutral colour found — using fallback bg $bg"
     fi
 
-    # ── 2. Mode aus bg-Luma ableiten (NICHT umgekehrt!) ──
-    local bg_luma mode dark
+    # ── 2. Mode aus bg-Luminanz ableiten (NICHT umgekehrt!) ──
+    # Skala 0..1000. 180 ≈ Punkt, ab dem dunkler Text besser lesbar ist.
+    local bg_luma mode
     bg_luma="$(_wall_rel_luma "$bg")"
-    if (( bg_luma < 128 )); then
-        mode="dark"; dark=true
-    else
-        mode="light"; dark=false
-    fi
+    if (( bg_luma < 180 )); then mode="dark"; else mode="light"; fi
     info "bg=$bg (rel-luma=$bg_luma) → mode=$mode"
 
     # ── 3. accent = gesättigtester Kandidat mit Kontrast >= 2.5 ──
@@ -253,49 +264,83 @@ _wall_auto() {
     fi
     info "accent=$accent"
 
-    # ── 4. Akzent-Varianten ────────────────────────────────
-    local accent2 accent3
-    accent2="$(_wall_hue_shift "$accent" -15 0.85)"
-    accent3="$(_wall_hue_shift "$accent" +15 1.15)"
+    # ── 4. Lesbare Palette + Ordnerfarbe berechnen ─────────
+    local -A p=()
+    local key val
+    while IFS='=' read -r key val; do
+        p[$key]="$val"
+    done < <(_wall_palette "$bg" "$accent" "$mode")
+    [[ -n "${p[bg]:-}" && -n "${p[icon_color]:-}" ]] || { err "palette generation failed"; return 1; }
 
-    # ── 5. fg strikt an Mode ───────────────────────────────
-    local fg fg_dim
-    if $dark; then
-        fg="#F5F5F5"
-        fg_dim="#8A919E"
-    else
-        fg="#1A1A1A"
-        fg_dim="#5A6068"
-    fi
+    # ── 5. Theme im Standard-Format schreiben ──────────────
+    _wall_write_theme "$src" "$mode" || { err "cannot write $WALL_THEME_PATH"; return 1; }
+    rm -f "$THEME_DIR/wallpaper-auto.theme"     # old generator output
+    ok "theme written: $WALL_THEME_PATH (mode=$mode, folders=${p[icon_color]})"
 
-    # ── 6. Theme schreiben (inkl. dark = …) ────────────────
-    mkdir -p "$(dirname "$WALL_THEME_PATH")"
-    cat > "$WALL_THEME_PATH" <<EOF
-# SnowFoxOS theme: ${WALL_THEME_NAME}
-# Generated from: ${src}
-# detected mode: ${mode}
-# bg rel-luma: ${bg_luma}
-dark = ${dark}
-
-accent  = ${accent}
-accent2 = ${accent2}
-accent3 = ${accent3}
-bg      = ${bg}
-bg2     = ${bg}
-fg      = ${fg}
-fg_dim  = ${fg_dim}
-EOF
-    ok "theme written: $WALL_THEME_PATH (mode=${mode})"
-
-    if theme_apply "$WALL_THEME_NAME"; then
-        ok "theme applied: $WALL_THEME_NAME ($mode)"
-    else
-        err "theme_apply failed"
-        return 1
-    fi
+    # ── 6. Wallpaper setzen, Theme wie im Terminal anwenden ─
+    _wall_set "$src" || warn "wallpaper not set, applying theme anyway"
+    cmd_theme "$WALL_THEME_NAME" || return 1
 
     _wall_log_source "$src" "$mode"
     return 0
+}
+
+# Writes the generated palette in the same format as nightfox/dayfox.
+# Reads the caller's associative array p.
+_wall_write_theme() {
+    local src="$1" mode="$2" dark=true icons="Papirus-Dark"
+    # ANSI colours of nightfox (dark) / dayfox (light)
+    local c1="#BF616A" c2="#A3BE8C" c3="#EBCB8B" c4="#81A1C1" c6="#88C0D0"
+    local c9="#D07A7F" c10="#B1C89A" c11="#E4CE91" c12="#93B5CC" c14="#9BCAD8"
+    local c0="${p[bg2]}" c8="${p[fg_dim]}"
+    if [[ "$mode" == "light" ]]; then
+        dark=false; icons="Papirus-Light"
+        c1="#A63D3D" c2="#4F7A3A" c3="#8A6D1F" c4="#4A6A8A" c6="#3D7A7A"
+        c9=$c1 c10=$c2 c11=$c3 c12=$c4 c14=$c6
+        c0="${p[fg]}"
+    fi
+
+    mkdir -p "$(dirname "$WALL_THEME_PATH")" || return 1
+    cat > "$WALL_THEME_PATH" <<EOF
+# SnowFoxOS theme: ${WALL_THEME_NAME}
+# Generated from: ${src##*/} (overwritten by 'snowfox wallpaper auto')
+dark = ${dark}
+
+accent       = ${p[accent]}
+accent2      = ${p[accent2]}
+accent3      = ${p[accent3]}
+accent_fg    = ${p[accent_fg]}
+accent2_fg   = ${p[accent2_fg]}
+accent3_fg   = ${p[accent3_fg]}
+bg           = ${p[bg]}
+bg2          = ${p[bg2]}
+fg           = ${p[fg]}
+fg_dim       = ${p[fg_dim]}
+
+# Icon theme
+icon_color   = ${p[icon_color]}
+icon_theme   = ${icons}
+
+term.color0  = ${c0}
+term.color1  = ${c1}
+term.color2  = ${c2}
+term.color3  = ${c3}
+term.color4  = ${c4}
+term.color5  = ${p[accent]}
+term.color6  = ${c6}
+term.color7  = ${p[fg]}
+term.color8  = ${c8}
+term.color9  = ${c9}
+term.color10 = ${c10}
+term.color11 = ${c11}
+term.color12 = ${c12}
+term.color13 = ${p[accent]}
+term.color14 = ${c14}
+term.color15 = ${p[fg]}
+term.bg      = ${p[bg]}
+term.fg      = ${p[fg]}
+term.cursor  = ${p[accent]}
+EOF
 }
 
 # ── bg-Auswahl: neutral + größter Flächenanteil ────────────
@@ -340,12 +385,6 @@ _wall_mean_rel_luma() {
     echo $(( sum / n ))
 }
 
-_wall_luma() {
-    local c="$1"
-    local r=$((16#${c:1:2})) g=$((16#${c:3:2})) b=$((16#${c:5:2}))
-    echo $(( (299*r + 587*g + 114*b) / 1000 ))
-}
-
 _wall_saturation() {
     local c="$1"
     local r=$((16#${c:1:2})) g=$((16#${c:3:2})) b=$((16#${c:5:2}))
@@ -357,89 +396,105 @@ _wall_saturation() {
     echo $(( max - min ))
 }
 
-_wall_contrast() {
-    local a="$1" b="$2"
-    local la lb ha hb
-    la="$(_wall_rel_luma "$a")"
-    lb="$(_wall_rel_luma "$b")"
-    if (( la > lb )); then ha=$la; hb=$lb; else ha=$lb; hb=$la; fi
-    echo $(( (ha + 50) * 100 / (hb + 50) ))
+_wall_contrast() {   # WCAG contrast ratio * 100
+    local la lb t
+    la="$(_wall_rel_luma "$1")"
+    lb="$(_wall_rel_luma "$2")"
+    (( la < lb )) && { t=$la; la=$lb; lb=$t; }
+    echo $(( (la + 50) * 100 / (lb + 50) ))
 }
 
-_wall_rel_luma() {
+_wall_rel_luma() {   # relative luminance 0..1000
     local c="$1"
-    local r=$((16#${c:1:2})) g=$((16#${c:3:2})) b=$((16#${c:5:2}))
-    local lr lg lb
-    lr=$(_wall_linearize "$r")
-    lg=$(_wall_linearize "$g")
-    lb=$(_wall_linearize "$b")
-    echo $(( (2126*lr + 7152*lg + 722*lb) / 10000 ))
+    awk -v r=$((16#${c:1:2})) -v g=$((16#${c:3:2})) -v b=$((16#${c:5:2})) '
+    function lin(v) { v /= 255; return v <= 0.04045 ? v/12.92 : ((v+0.055)/1.055)^2.4 }
+    BEGIN { printf "%d\n", 1000 * (0.2126*lin(r) + 0.7152*lin(g) + 0.0722*lin(b)) + 0.5 }'
 }
 
-_wall_linearize() {
-    local v="$1"
-    if (( v <= 10 )); then
-        echo $(( v * 1000 / 3294 ))
-    else
-        echo $(( (v * v) / 65 ))
-    fi
-}
-
-_wall_hue_shift() {
-    local hex="$1" deg="$2" scale="$3"
-    awk -v hex="$hex" -v deg="$deg" -v scale="$scale" '
-    function hex2dec(h,   i,c, n) {
-        n = 0
-        h = tolower(h)
-        for (i=1; i<=length(h); i++) {
-            c = substr(h,i,1)
-            n = n * 16 + index("0123456789abcdef", c) - 1
+# Usage: _wall_palette <raw bg> <raw accent> <dark|light>  →  key=#RRGGBB lines
+_wall_palette() {
+    awk -v rawbg="$1" -v rawac="$2" -v mode="$3" '
+    function hv(h, i) { return index("0123456789abcdef", tolower(substr(h,i,1))) - 1 }
+    function byte(h, i) { return hv(h,i)*16 + hv(h,i+1) }
+    # sets global H (0..360), S, L (0..1), C (chroma 0..255)
+    function hsl(hex,   r,g,b,mx,mn,d) {
+        r = byte(hex,2)/255; g = byte(hex,4)/255; b = byte(hex,6)/255
+        mx = r; if (g > mx) mx = g; if (b > mx) mx = b
+        mn = r; if (g < mn) mn = g; if (b < mn) mn = b
+        d = mx - mn; L = (mx+mn)/2; C = d*255; H = 0; S = 0
+        if (d > 0) {
+            S = L > 0.5 ? d/(2-mx-mn) : d/(mx+mn)
+            if (mx == r)      H = (g-b)/d + (g < b ? 6 : 0)
+            else if (mx == g) H = (b-r)/d + 2
+            else              H = (r-g)/d + 4
+            H *= 60
         }
-        return n
     }
-    function dec2hex(n) {
-        return sprintf("%02X", n)
-    }
-    function max(a,b){return a>b?a:b}
-    function min(a,b){return a<b?a:b}
-    function hue2rgb(p, q, t,   r) {
-        if (t < 0) t += 1
-        if (t > 1) t -= 1
-        if (t < 1/6) return p + (q - p) * 6 * t
+    function chan(p,q,t) {
+        if (t < 0) t += 1; if (t > 1) t -= 1
+        if (t < 1/6) return p + (q-p)*6*t
         if (t < 1/2) return q
-        if (t < 2/3) return p + (q - p) * (2/3 - t) * 6
+        if (t < 2/3) return p + (q-p)*(2/3-t)*6
         return p
     }
-    BEGIN {
-        h = substr(hex, 2, 6)
-        r = hex2dec(substr(h,1,2)) / 255
-        g = hex2dec(substr(h,3,2)) / 255
-        b = hex2dec(substr(h,5,2)) / 255
-        mx = max(r, max(g, b)); mn = min(r, min(g, b))
-        l = (mx + mn) / 2
-        if (mx == mn) { hh = 0; s = 0 }
-        else {
-            d = mx - mn
-            s = (l > 0.5) ? d / (2 - mx - mn) : d / (mx + mn)
-            if (mx == r)      hh = (g - b) / d + (g < b ? 6 : 0)
-            else if (mx == g) hh = (b - r) / d + 2
-            else              hh = (r - g) / d + 4
-            hh = hh / 6
-        }
-        hh = hh + deg / 360
-        while (hh < 0) hh += 1
-        while (hh >= 1) hh -= 1
-        l = l * scale
+    function hex(h,s,l,   q,p) {
+        h = ((h % 360) + 360) % 360 / 360
         if (l < 0) l = 0; if (l > 1) l = 1
-        if (s == 0) { r = g = b = l }
-        else {
-            q = (l < 0.5) ? l * (1 + s) : l + s - l * s
-            p = 2 * l - q
-            r = hue2rgb(p, q, hh + 1/3)
-            g = hue2rgb(p, q, hh)
-            b = hue2rgb(p, q, hh - 1/3)
-        }
-        printf("#%s%s%s\n", dec2hex(int(r*255+0.5)), dec2hex(int(g*255+0.5)), dec2hex(int(b*255+0.5)))
+        q = l < 0.5 ? l*(1+s) : l+s-l*s; p = 2*l-q
+        return sprintf("#%02X%02X%02X", int(chan(p,q,h+1/3)*255+0.5), int(chan(p,q,h)*255+0.5), int(chan(p,q,h-1/3)*255+0.5))
+    }
+    function lin(v) { v /= 255; return v <= 0.04045 ? v/12.92 : ((v+0.055)/1.055)^2.4 }
+    function lum(x) { return 0.2126*lin(byte(x,2)) + 0.7152*lin(byte(x,4)) + 0.0722*lin(byte(x,6)) }
+    function cr(a,b,   x,y,t) { x = lum(a); y = lum(b); if (x < y) { t=x; x=y; y=t } return (x+0.05)/(y+0.05) }
+    # move lightness in direction dir until contrast vs "against" >= want
+    function readable(h,s,l,against,want,dir,   c,i) {
+        c = hex(h,s,l)
+        for (i = 0; i < 100 && cr(c,against) < want; i++) { l += dir*0.01; c = hex(h,s,l) }
+        return c
+    }
+    function on(x) { return cr(x,"#000000") >= cr(x,"#FFFFFF") ? "#000000" : "#FFFFFF" }
+    function clamp(v,lo,hi) { return v < lo ? lo : (v > hi ? hi : v) }
+    # Folder colour ranges (hue in degrees). "purple" is not a Papirus colour.
+    function folder(x) {
+        hsl(x)
+        if (L < 0.12) return "black"
+        if (L > 0.92) return "white"
+        if (C < 30) return L < 0.35 ? "black" : (L > 0.75 ? "white" : "grey")
+        if (H >= 345 || H < 12) return L > 0.68 ? "pink" : "red"
+        if (H < 40)  return (L < 0.45 || S < 0.45) ? "brown" : "orange"
+        if (H < 66)  return L < 0.35 ? "brown" : "yellow"
+        if (H < 165) return "green"
+        if (H < 200) return "cyan"
+        if (H < 245) return "blue"
+        if (H < 275) return "violet"
+        if (H < 315) return "magenta"
+        return "pink"
+    }
+    BEGIN {
+        dark = (mode == "dark"); up = dark ? 1 : -1
+
+        hsl(rawbg); bh = H; bs = S < 0.30 ? S : 0.30
+        bl = dark ? clamp(L, 0.07, 0.12) : clamp(L, 0.93, 0.96)
+        bg  = hex(bh, bs, bl)
+        bg2 = hex(bh, bs, bl + (dark ? 0.04 : -0.05))
+        ts = bs < 0.20 ? bs : 0.20
+        fg = hex(bh, ts, dark ? 0.92 : 0.14)
+        dim = readable(bh, ts, dark ? 0.60 : 0.42, bg2, 4.5, up)
+
+        hsl(rawac); ah = H; as = S; al = L
+        ac  = readable(ah, as, al, bg, 4.5, up)
+        ac2 = readable(ah-15, as, al*0.85, bg, 4.5, up)
+        # accent3 is the GTK hover/popover background: fg must stay readable on it
+        ac3 = readable(ah+15, as, al, fg, 4.5, -up)
+
+        icon = folder(rawac)
+        if (dark && icon == "black")  icon = "grey"
+        if (!dark && icon == "white") icon = "grey"
+
+        print "bg=" bg;  print "bg2=" bg2; print "fg=" fg; print "fg_dim=" dim
+        print "accent=" ac; print "accent2=" ac2; print "accent3=" ac3
+        print "accent_fg=" on(ac); print "accent2_fg=" on(ac2); print "accent3_fg=" on(ac3)
+        print "icon_color=" icon
     }'
 }
 
