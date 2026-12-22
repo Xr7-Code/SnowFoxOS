@@ -63,66 +63,106 @@ cmd_webapp() {
     local WEBAPP_DIR="$HOME/.local/share/applications"
     local WEBAPP_DATA="$HOME/.config/snowfox/webapps"
 
+    # Browser automatisch erkennen
+    local browser=firefox-esr
+    command -v snowfox-browser >/dev/null 2>&1 && browser=snowfox-browser
+
     case "$sub" in
         ""|list)
             header "snowfox web"
             mkdir -p "$WEBAPP_DATA"
-            [[ -z "$(ls -A "$WEBAPP_DATA" 2>/dev/null)" ]] && { info "no webapps registered"; return 0; }
+            [[ -z "$(ls -A "$WEBAPP_DATA" 2>/dev/null)" ]] && {
+                info "no webapps registered"
+                return 0
+            }
+
             local f
             for f in "$WEBAPP_DATA"/*.url; do
                 [[ -e "$f" ]] || continue
                 row "$(basename "$f" .url)" "$(cat "$f")"
             done
             ;;
+
         add)
-            [[ -z "$arg" ]] && { err "usage: snowfox web add <name> [url]"; return "$SNOWFOX_EXIT_ERROR"; }
+            [[ -z "$arg" ]] && {
+                err "usage: snowfox web add <name> [url]"
+                return "$SNOWFOX_EXIT_ERROR"
+            }
+
             local name="$arg"
             local url="${3:-}"
+
             if [[ -z "$url" ]]; then
                 read -rp "  URL: " url
             fi
-            [[ -z "$url" ]] && { err "no URL"; return "$SNOWFOX_EXIT_ERROR"; }
-            # The name becomes a file path and part of a generated .desktop
-            # entry; the URL lands in the Exec line. Reject anything that
-            # could break paths or inject desktop-entry/shell syntax.
+
+            [[ -z "$url" ]] && {
+                err "no URL"
+                return "$SNOWFOX_EXIT_ERROR"
+            }
+
             if [[ ! "$name" =~ ^[a-zA-Z0-9._-]+$ ]]; then
                 err "invalid webapp name: '$name' (allowed: letters, digits, ., _, -)"
                 return "$SNOWFOX_EXIT_ERROR"
             fi
+
             local url_re='^https?://[A-Za-z0-9._~:/?#@!$&()*+,;=%-]+$'
+
             if [[ ! "$url" =~ $url_re ]]; then
                 err "invalid URL: '$url' (http/https, no whitespace or quotes)"
                 return "$SNOWFOX_EXIT_ERROR"
             fi
+
             mkdir -p "$WEBAPP_DATA" "$WEBAPP_DIR"
-            local browser=firefox-esr
-            command -v snowfox-browser >/dev/null 2>&1 && browser=snowfox-browser
+
             echo "$url" > "$WEBAPP_DATA/${name}.url"
+
             cat > "$WEBAPP_DIR/snowfox-web-${name}.desktop" <<EOF
 [Desktop Entry]
 Name=${name}
-Comment=WebApp — ${url}
-Exec=${browser} --new-window ${url}
+Comment=SnowFox WebApp
+Exec=${browser} --kiosk ${url}
 Icon=web-browser
 Type=Application
 Categories=Network;WebBrowser;
+StartupNotify=true
 EOF
+
             ok "webapp added: $name"
             ;;
+
         open)
-            [[ -z "$arg" ]] && { err "usage: snowfox web open <name>"; return "$SNOWFOX_EXIT_ERROR"; }
+            [[ -z "$arg" ]] && {
+                err "usage: snowfox web open <name>"
+                return "$SNOWFOX_EXIT_ERROR"
+            }
+
             local url
             url=$(cat "$WEBAPP_DATA/${arg}.url" 2>/dev/null || true)
-            [[ -z "$url" ]] && { err "unknown webapp: $arg"; return "$SNOWFOX_EXIT_ERROR"; }
-            local browser=firefox-esr
-            command -v snowfox-browser >/dev/null 2>&1 && browser=snowfox-browser
-            "$browser" --new-window "$url" &
+
+            [[ -z "$url" ]] && {
+                err "unknown webapp: $arg"
+                return "$SNOWFOX_EXIT_ERROR"
+            }
+
+            "$browser" --kiosk "$url" &
             ;;
+
         remove)
-            [[ -z "$arg" ]] && { err "usage: snowfox web remove <name>"; return "$SNOWFOX_EXIT_ERROR"; }
-            rm -f "$WEBAPP_DATA/${arg}.url" "$WEBAPP_DIR/snowfox-web-${arg}.desktop"
+            [[ -z "$arg" ]] && {
+                err "usage: snowfox web remove <name>"
+                return "$SNOWFOX_EXIT_ERROR"
+            }
+
+            rm -f "$WEBAPP_DATA/${arg}.url"
+            rm -f "$WEBAPP_DIR/snowfox-web-${arg}.desktop"
+
             ok "webapp removed: $arg"
             ;;
-        *) err "usage: snowfox web <add|list|open|remove>"; return "$SNOWFOX_EXIT_ERROR" ;;
+
+        *)
+            err "usage: snowfox web <add|list|open|remove>"
+            return "$SNOWFOX_EXIT_ERROR"
+            ;;
     esac
 }
