@@ -95,12 +95,14 @@ cmd_webapp() {
                 return "$SNOWFOX_EXIT_ERROR"
             fi
             mkdir -p "$WEBAPP_DATA" "$WEBAPP_DIR"
+            local browser=firefox-esr
+            command -v snowfox-browser >/dev/null 2>&1 && browser=snowfox-browser
             echo "$url" > "$WEBAPP_DATA/${name}.url"
             cat > "$WEBAPP_DIR/snowfox-web-${name}.desktop" <<EOF
 [Desktop Entry]
 Name=${name}
 Comment=WebApp — ${url}
-Exec=firefox-esr --new-window ${url}
+Exec=${browser} --new-window ${url}
 Icon=web-browser
 Type=Application
 Categories=Network;WebBrowser;
@@ -112,7 +114,9 @@ EOF
             local url
             url=$(cat "$WEBAPP_DATA/${arg}.url" 2>/dev/null || true)
             [[ -z "$url" ]] && { err "unknown webapp: $arg"; return "$SNOWFOX_EXIT_ERROR"; }
-            firefox-esr --new-window "$url" &
+            local browser=firefox-esr
+            command -v snowfox-browser >/dev/null 2>&1 && browser=snowfox-browser
+            "$browser" --new-window "$url" &
             ;;
         remove)
             [[ -z "$arg" ]] && { err "usage: snowfox web remove <name>"; return "$SNOWFOX_EXIT_ERROR"; }

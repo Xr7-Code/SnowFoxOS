@@ -7,39 +7,61 @@
 if [[ -n "${_SNOWFOX_CLI_MEDIA_LOADED:-}" ]]; then return 0 2>/dev/null || true; fi
 _SNOWFOX_CLI_MEDIA_LOADED=1
 
-COOKIE_FILE="$HOME/.config/snowfox/cookies.txt"
 DOWNLOAD_DIR="$HOME/Downloads"
 
+# Cookies are read live from the browser profile: SnowFox Browser first,
+# then plain Firefox. Without a profile yt-dlp runs without cookies.
 _prepare_cookies() {
     COOKIE_OPT=()
-    if [[ -f "$COOKIE_FILE" && -s "$COOKIE_FILE" ]]; then
-        if [[ $(find "$COOKIE_FILE" -mtime +1 2>/dev/null) ]]; then
-            for browser in firefox chromium chrome brave; do
-                if command -v "$browser" &>/dev/null; then
-                    yt-dlp --cookies-from-browser "$browser" \
-                        --cookies "$COOKIE_FILE" \
-                        --simulate --skip-download 2>/dev/null && break || true
-                fi
-            done
-        fi
-        COOKIE_OPT=(--cookies "$COOKIE_FILE")
-        return 0
+    local profile="$HOME/.config/snowfox-browser/profile"
+    if [[ -f "$profile/cookies.sqlite" ]]; then
+        COOKIE_OPT=(--cookies-from-browser "firefox:$profile")
+    elif compgen -G "$HOME/.mozilla/firefox/*/cookies.sqlite" >/dev/null; then
+        COOKIE_OPT=(--cookies-from-browser firefox)
+    fi
+}
+
+# Play one YouTube video (or ytsearch1:) in mpv.
+# mpv older than 0.42 (Debian 12) opens the media URLs before YouTube allows
+# it and gets HTTP 403. So yt-dlp resolves them here and we wait until
+# 'available_at'. If mpv still cannot open them, yt-dlp downloads and pipes.
+# Usage: _play_youtube <url> <format> [mpv options...]
+_play_youtube() {
+    local url="$1" fmt="$2"; shift 2
+    local -a info=() media=()
+    mapfile -t info < <(yt-dlp --force-ipv4 "${COOKIE_OPT[@]}" --no-playlist -f "$fmt" \
+        --print "%(title)s" \
+        --print "%(requested_formats.:.available_at|)s %(available_at|)s" \
+        --print "%(requested_formats.0.http_headers,http_headers)j" \
+        --print urls "$url")
+    if (( ${#info[@]} < 4 )); then
+        err "yt-dlp could not resolve the video (try: sudo snowfox up)"
+        return 1
     fi
 
-    for browser in firefox chromium chrome brave; do
-        if command -v "$browser" &>/dev/null; then
-            mkdir -p "$(dirname "$COOKIE_FILE")"
-            if yt-dlp --cookies-from-browser "$browser" \
-                --cookies "$COOKIE_FILE" \
-                --simulate --skip-download 2>/dev/null; then
-                if [[ -f "$COOKIE_FILE" && -s "$COOKIE_FILE" ]]; then
-                    COOKIE_OPT=(--cookies "$COOKIE_FILE")
-                    return 0
-                fi
-            fi
-        fi
-    done
-    return 0
+    local ready wait_s=0
+    ready="$(grep -oE '[0-9]{9,}' <<<"${info[1]}" | sort -n | tail -n1)"
+    [[ -n "$ready" ]] && wait_s=$(( ready - $(date +%s) + 1 ))
+    if (( wait_s > 0 )); then
+        (( wait_s > 30 )) && wait_s=30
+        info "waiting ${wait_s}s for YouTube"
+        sleep "$wait_s"
+    fi
+
+    local ua=""
+    [[ "${info[2]}" =~ \"User-Agent\":\ \"([^\"]*)\" ]] && ua="${BASH_REMATCH[1]}"
+
+    media=("${info[3]}")
+    [[ -n "${info[4]:-}" ]] && media+=("--audio-file=${info[4]}")
+    mpv --ytdl=no --force-media-title="${info[0]}" ${ua:+"--user-agent=$ua"} \
+        "$@" "${media[@]}"
+    local rc=$?
+    (( rc == 2 )) || return "$rc"
+
+    warn "direct stream refused — playing through yt-dlp instead"
+    mpv --ytdl=no --force-media-title="${info[0]}" "$@" \
+        <(yt-dlp --force-ipv4 "${COOKIE_OPT[@]}" --no-playlist -f "$fmt" \
+            --quiet --no-warnings -o - "$url")
 }
 
 cmd_fetch() {
@@ -117,19 +139,14 @@ cmd_download() {
 
     mkdir -p "$DOWNLOAD_DIR"
 
-    local BASE_OPTS=(
-        --force-ipv4
-        --user-agent "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-        --extractor-args "youtube:player_client=web,android"
-        "${COOKIE_OPT[@]}"
-    )
+    local BASE_OPTS=(--force-ipv4 "${COOKIE_OPT[@]}")
 
     printf '\n'
 
     case "$FORMAT" in
         1)
             yt-dlp "${BASE_OPTS[@]}" \
-                -f "bestvideo+bestaudio" \
+                -f "bestvideo+bestaudio/best" \
                 --merge-output-format mkv \
                 -o "$DOWNLOAD_DIR/%(title)s.%(ext)s" \
                 "$URL"
@@ -164,7 +181,7 @@ cmd_download() {
         ok "Saved to: $DOWNLOAD_DIR"
     else
         printf '\n'
-        err "Download failed. Try: yt-dlp --update"
+        err "Download failed. Try: sudo snowfox up"
         return "$SNOWFOX_EXIT_ERROR"
     fi
 }
@@ -202,7 +219,6 @@ cmd_stream() {
 
         local -a RESULTS
         mapfile -t RESULTS < <(yt-dlp --force-ipv4 \
-            --extractor-args "youtube:player_client=web,android" \
             "${COOKIE_OPT[@]}" \
             --print "%(title)s|%(id)s" \
             --flat-playlist "ytsearch5:$QUERY" 2>/dev/null)
@@ -233,13 +249,13 @@ cmd_stream() {
         fi
     fi
 
-    local EXTRA_OPTS=""
-    if $AUDIO_ONLY; then
-        info "Audio-only mode active."
-        EXTRA_OPTS="--no-video"
-    elif [[ -z "$DISPLAY" ]]; then
-        info "No graphical session detected — starting in audio-only mode."
-        EXTRA_OPTS="--no-video"
+    local -a EXTRA_OPTS=()
+    local FORMAT="bestvideo[vcodec^=vp9][height<=1080]+bestaudio/bestvideo[vcodec^=avc1][height<=1080]+bestaudio/best[height<=1080]"
+    if $AUDIO_ONLY || [[ -z "${DISPLAY:-}" ]]; then
+        $AUDIO_ONLY || info "No graphical session detected — starting in audio-only mode."
+        $AUDIO_ONLY && info "Audio-only mode active."
+        EXTRA_OPTS=(--no-video)
+        FORMAT="bestaudio/best"
     fi
 
     printf '\n'
@@ -252,13 +268,15 @@ cmd_stream() {
     printf '\n'
 
     info "Starting stream..."
-    mpv \
-        --ytdl-raw-options="force-ipv4=,no-check-certificate=" \
-        --ytdl-format="bestvideo[vcodec^=vp9][height<=1080]+bestaudio/bestvideo[vcodec^=avc1][height<=1080]+bestaudio/best[height<=1080]" \
-        --script-opts=ytdl_hook-ytdl_path=yt-dlp \
-        --cache=yes \
-        --demuxer-max-bytes=150MiB \
-        --demuxer-max-back-bytes=75MiB \
-        $EXTRA_OPTS \
-        "$URL"
+    local -a CACHE=(--cache=yes --demuxer-max-bytes=150MiB --demuxer-max-back-bytes=75MiB)
+    case "$URL" in
+        ytsearch1:*|*youtube.com/watch*|*youtube.com/shorts/*|*youtu.be/*)
+            _play_youtube "$URL" "$FORMAT" "${CACHE[@]}" "${EXTRA_OPTS[@]}"
+            ;;
+        *)  # playlists and other sites: mpv's own yt-dlp hook
+            mpv --ytdl-raw-options="force-ipv4=" --ytdl-format="$FORMAT" \
+                --script-opts=ytdl_hook-ytdl_path=yt-dlp \
+                "${CACHE[@]}" "${EXTRA_OPTS[@]}" "$URL"
+            ;;
+    esac
 }

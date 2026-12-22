@@ -134,8 +134,11 @@ if [[ "${SNOWFOX_PHASE:-full}" == "full" ]]; then
             || warn "yt-dlp could not be installed"
     fi
 
-    apt-get install -y nodejs 2>/dev/null || true
-    success "Node.js installed (JS runtime for yt-dlp)"
+    if bash "$SCRIPT_DIR/lib/ytdlp.sh"; then
+        success "current yt-dlp + Deno installed"
+    else
+        warn "yt-dlp/Deno update failed — YouTube may not work, retry: sudo snowfox up"
+    fi
 
     info "Installing gum (TUI toolkit)..."
     apt-get install -y gum || warn "gum could not be installed"

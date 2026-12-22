@@ -199,6 +199,26 @@ cmd_update() {
             fi
         fi
 
+        # ── 2d2. current yt-dlp + Deno ───────────────────────
+        if [[ -f "$src_dir/lib/ytdlp.sh" ]]; then
+            run_spin "updating yt-dlp and Deno" bash "$src_dir/lib/ytdlp.sh" \
+                || warn "yt-dlp/Deno update failed — YouTube may not work"
+        fi
+
+        # ── 2d3. SnowFox Browser as default browser ──────────
+        if [[ -f "$src_dir/lib/assets.sh" ]]; then
+            TARGET_USER="$_cfg_user" TARGET_HOME="$target_home" SCRIPT_DIR="$src_dir" \
+            bash -c 'source "$SCRIPT_DIR/lib/utils.sh"
+                     source "$SCRIPT_DIR/lib/checksums.sh"
+                     source "$SCRIPT_DIR/lib/assets.sh"
+                     install_snowfox_browser
+                     dpkg -s snowfox-browser >/dev/null 2>&1 || exit 1
+                     snowfox_set_default_browser
+                     chown "$TARGET_USER:" "$TARGET_HOME/.config/mimeapps.list" 2>/dev/null || true' \
+                && ok "SnowFox Browser is the default" \
+                || warn "SnowFox Browser not installed — default unchanged"
+        fi
+
         # ── 2e. foxdock rebuild & install ───────────────────
         if [[ -d "$src_dir/foxdock" && -f "$src_dir/foxdock/Makefile" ]]; then
             if command -v make >/dev/null 2>&1; then
