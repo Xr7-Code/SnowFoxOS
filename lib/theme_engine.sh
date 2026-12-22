@@ -1221,9 +1221,9 @@ theme_apply() {
     _render_snowfox_browser "$name" || true
 
     # Apply Papirus folder color if the tool is installed
-    # (system-wide icon theme => needs root; papirus-folders calls sudo itself)
+    # (system-wide icon theme => needs root)
     if command -v papirus-folders >/dev/null 2>&1; then
-        local _pf_ok=false
+        local _pf_ok=false _pf_run=() _pf_wait=60
         if [[ $EUID -eq 0 ]] || sudo -n true 2>/dev/null; then
             _pf_ok=true                       # no password needed
         elif [[ -t 0 && -t 2 ]]; then
@@ -1231,13 +1231,21 @@ theme_apply() {
             # foreground, instead of letting sudo stall in the background.
             echo "[snowfox] icon folder color needs sudo (Papirus is system-wide)" >&2
             sudo -v && _pf_ok=true
+        elif [[ -n "${DISPLAY:-}" ]] && command -v pkexec >/dev/null 2>&1; then
+            # No terminal (rofi, keybind): the polkit agent (lxpolkit) shows
+            # the usual graphical password dialog.
+            _pf_run=(pkexec "$(command -v papirus-folders)")
+            _pf_wait=120
+            _pf_ok=true
         fi
         if $_pf_ok; then
             # --foreground: timeout must not move the command into a background
             # process group (a sudo prompt there stops forever on SIGTTIN).
-            timeout --foreground -k 3 60 papirus-folders \
+            [[ ${#_pf_run[@]} -gt 0 ]] || _pf_run=(papirus-folders)
+            timeout --foreground -k 3 "$_pf_wait" "${_pf_run[@]}" \
                 -t "$THEME_ICON_THEME" -C "$THEME_ICON_COLOR" -u \
-                </dev/null >/dev/null 2>&1 || true
+                </dev/null >/dev/null 2>&1 \
+                || echo "[snowfox] icon folder color not changed (cancelled or failed)" >&2
         else
             echo "[snowfox] skipped icon folder color (no sudo available): sudo papirus-folders -t $THEME_ICON_THEME -C $THEME_ICON_COLOR -u" >&2
         fi

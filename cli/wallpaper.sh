@@ -61,8 +61,10 @@ Usage: snowfox wallpaper [subcommand]
 
   (none) | gui   Rofi picker (wallpapers + "auto" toggle)
   list           list wallpapers in ~/Pictures/wallpapers
-  set <path>     set the wallpaper via feh
-  auto <path>    set wallpaper, write wallfox.theme from it and apply it
+  set <name>     set the wallpaper via feh
+  auto <name>    set wallpaper, write wallfox.theme from it and apply it
+
+<name> is looked up in ~/Pictures/wallpapers; a full path works too.
 EOF
 }
 
@@ -75,22 +77,30 @@ _wall_list() {
         [[ -e "$f" ]] || continue
         row "$(basename "$f")" ""
     done
-    info "snowfox wallpaper auto <file>   derive theme from image"
-    info "snowfox wallpaper set <file>    set wallpaper only"
+    info "snowfox wallpaper auto <name>   derive theme from image"
+    info "snowfox wallpaper set <name>    set wallpaper only"
+}
+
+# Bare names are looked up in $WALL_DIR first, with or without extension;
+# anything else is used as a normal path. Prints the absolute path.
+_wall_resolve() {
+    local name="$1" f="" ext
+    if [[ "$name" != */* ]]; then
+        for ext in "" .jpg .jpeg .png .webp; do
+            [[ -f "$WALL_DIR/$name$ext" ]] && { f="$WALL_DIR/$name$ext"; break; }
+        done
+    fi
+    [[ -z "$f" && -f "$name" ]] && f="$name"
+    [[ -n "$f" ]] || { err "not found: $name (looked in $WALL_DIR)"; return 1; }
+    [[ "$f" == /* ]] || f="$PWD/${f#./}"
+    printf '%s\n' "$f"
 }
 
 # ── set ────────────────────────────────────────────────────
 _wall_set() {
     local img="${1:-}"
-    [[ -z "$img" ]] && { err "usage: snowfox wallpaper set <path>"; return 1; }
-    if [[ ! -f "$img" ]]; then
-        if [[ -f "$WALL_DIR/$img" ]]; then
-            img="$WALL_DIR/$img"
-        else
-            err "not found: $img"
-            return 1
-        fi
-    fi
+    [[ -z "$img" ]] && { err "usage: snowfox wallpaper set <name|path>"; return 1; }
+    img="$(_wall_resolve "$img")" || return 1
 
     if ! command -v feh >/dev/null 2>&1; then
         err "feh not installed"
@@ -134,12 +144,12 @@ _wall_gui() {
         local current=""
         [[ -f "$WALL_CONF" ]] && current="$(sed -n 's/^source=//p' "$WALL_CONF" | tail -n1)"
         if [[ -n "$current" && -f "$current" ]]; then
-            _wall_gui_auto "$current"
+            _wall_auto "$current"
         else
             local pick
             pick=$(printf '%s\n' "${entries[@]}" | rofi -dmenu -p "auto from")
             [[ -z "$pick" ]] && return 0
-            _wall_gui_auto "$WALL_DIR/$pick"
+            _wall_auto "$WALL_DIR/$pick"
         fi
         return
     fi
@@ -147,26 +157,11 @@ _wall_gui() {
     _wall_set "$WALL_DIR/$choice"
 }
 
-# Rofi has no terminal, so sudo could not ask for the password and the folder
-# icons would keep their old colour. In that case run the very same command
-# in a terminal window.
-_wall_gui_auto() {
-    local img="$1"
-    if [[ ! -t 0 ]] && command -v papirus-folders >/dev/null 2>&1 \
-       && command -v kitty >/dev/null 2>&1 && ! sudo -n true 2>/dev/null; then
-        kitty --title "SnowFox wallpaper theme" -e bash -c \
-            'snowfox wallpaper auto "$1" || read -rp "failed - press Enter to close"' \
-            _ "$img"
-        return
-    fi
-    _wall_auto "$img"
-}
-
 # ── auto ───────────────────────────────────────────────────
 _wall_auto() {
     local src="${1:-}"
-    [[ -z "$src" ]] && { err "usage: snowfox wallpaper auto <path>"; return 1; }
-    [[ -f "$src" ]] || { err "not found: $src"; return 1; }
+    [[ -z "$src" ]] && { err "usage: snowfox wallpaper auto <name|path>"; return 1; }
+    src="$(_wall_resolve "$src")" || return 1
 
     if ! command -v convert >/dev/null 2>&1; then
         err "ImageMagick (convert) not installed"

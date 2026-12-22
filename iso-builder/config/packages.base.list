@@ -84,6 +84,7 @@ lm-sensors
 locales
 lxappearance
 lxpolkit
+pkexec
 lz4
 mc
 mesa-va-drivers

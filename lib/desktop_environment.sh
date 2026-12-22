@@ -18,7 +18,7 @@ apt-get install -y \
     network-manager bluez \
     fonts-inter fonts-dejavu fonts-liberation fonts-noto-color-emoji \
     papirus-icon-theme arc-theme gtk2-engines-murrine \
-    qt5-style-kvantum xsettingsd lxpolkit lxappearance \
+    qt5-style-kvantum xsettingsd lxpolkit pkexec lxappearance \
     xss-lock xserver-xorg-input-libinput rxvt-unicode \
     cups cups-bsd cups-client printer-driver-splix
 success "i3 desktop packages installed"

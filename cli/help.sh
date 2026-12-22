@@ -90,7 +90,7 @@ cmd_help() {
     _help_item "snowfox theme check"          "Validate theme files"
     _help_item "snowfox theme reset"          "Back to default (nightfox)"
     _help_item "snowfox wallpaper"            "Wallpaper selector"
-    _help_item "snowfox wallpaper auto <img>" "Wallpaper + wallfox theme from image"
+    _help_item "snowfox wallpaper auto <name>" "Wallpaper + wallfox theme from image"
     printf '\n'
 
     _help_group "Stash — Package Manager"
