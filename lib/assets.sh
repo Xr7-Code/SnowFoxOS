@@ -67,7 +67,11 @@ install_fastfetch() {
 }
 
 install_snowfox_browser() {
-    if dpkg -s snowfox-browser >/dev/null 2>&1; then
+    # Skip only if this version (or newer) is installed, so updates arrive.
+    local cur=""
+    dpkg -s snowfox-browser >/dev/null 2>&1 \
+        && cur="$(dpkg-query -W -f='${Version}' snowfox-browser 2>/dev/null)"
+    if [[ -n "$cur" ]] && dpkg --compare-versions "$cur" ge "$SNOWFOX_BROWSER_VERSION"; then
         _undefer snowfox-browser; return 0
     fi
     local url="https://github.com/Xr7-Code/SnowFox-Browser/releases/download/v${SNOWFOX_BROWSER_VERSION}/snowfox-browser_${SNOWFOX_BROWSER_VERSION}_amd64.deb"
