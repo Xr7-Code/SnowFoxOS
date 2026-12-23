@@ -57,7 +57,47 @@ cmd_layout() {
     esac
 }
 
+# snowfox app <name> [url]: always app mode. With a URL the app is registered
+# (menu entry) and started; without one an existing app is started.
+cmd_app() {
+    local name="${1:-}" url="${2:-}"
+    if [[ -z "$name" ]]; then
+        err "usage: snowfox app <name> [url]"
+        return "$SNOWFOX_EXIT_ERROR"
+    fi
+    if [[ -n "$url" ]]; then
+        [[ "$url" == *://* ]] || url="https://$url"
+        cmd_webapp add "$name" "$url" --app || return
+    elif [[ -f "$HOME/.config/snowfox/webapps/${name}.url" ]]; then
+        cmd_webapp add "$name" "$(cat "$HOME/.config/snowfox/webapps/${name}.url")" --app >/dev/null || return
+    fi
+    cmd_webapp open "$name"
+}
+
+# Give a web app profile the same theme overrides as the main browser profile.
+_webapp_theme() {
+    local id="$1" base="$HOME/.config/snowfox-browser"
+    [[ "$id" == .* ]] && id="app-$id"
+    local f
+    for f in user-overrides.js chrome/userChrome-overrides.css chrome/userContent-overrides.css; do
+        [[ -f "$base/profile/$f" ]] || continue
+        mkdir -p "$base/apps/$id/chrome"
+        cp "$base/profile/$f" "$base/apps/$id/$f"
+    done
+}
+
 cmd_webapp() {
+    # --app (alias --web-app) may stand anywhere: SnowFox Browser web app mode
+    local app_mode=false a
+    local -a args=()
+    for a in "$@"; do
+        case "$a" in
+            --app|--web-app) app_mode=true ;;
+            *) args+=("$a") ;;
+        esac
+    done
+    set -- "${args[@]}"
+
     local sub="${1:-}"
     local arg="${2:-}"
     local WEBAPP_DIR="$HOME/.local/share/applications"
@@ -79,13 +119,16 @@ cmd_webapp() {
             local f
             for f in "$WEBAPP_DATA"/*.url; do
                 [[ -e "$f" ]] || continue
-                row "$(basename "$f" .url)" "$(cat "$f")"
+                local n tag=""
+                n="$(basename "$f" .url)"
+                [[ -f "$WEBAPP_DATA/$n.app" ]] && tag="  [app]"
+                row "$n" "$(cat "$f")$tag"
             done
             ;;
 
         add)
             [[ -z "$arg" ]] && {
-                err "usage: snowfox web add <name> [url]"
+                err "usage: snowfox web add <name> [url] [--app]"
                 return "$SNOWFOX_EXIT_ERROR"
             }
 
@@ -113,7 +156,13 @@ cmd_webapp() {
                 return "$SNOWFOX_EXIT_ERROR"
             fi
 
+            if $app_mode && ! "$browser" --help 2>/dev/null | grep -q -- '--app URL'; then
+                err "--app needs SnowFox Browser 1.0.2 or newer (run: sudo snowfox up)"
+                return "$SNOWFOX_EXIT_ERROR"
+            fi
+
             mkdir -p "$WEBAPP_DATA" "$WEBAPP_DIR"
+            rm -f "$WEBAPP_DATA/${name}.app"
 
             echo "$url" > "$WEBAPP_DATA/${name}.url"
 
@@ -127,6 +176,18 @@ Type=Application
 Categories=Network;WebBrowser;
 StartupNotify=true
 EOF
+
+            # App mode: the launcher goes through 'web open', so the URL needs
+            # no desktop-entry escaping and the theme reaches the app profile.
+            if $app_mode; then
+                : > "$WEBAPP_DATA/${name}.app"
+                local id="${name,,}"
+                [[ "$id" == .* ]] && id="app-$id"
+                sed -i -e "s|^Exec=.*|Exec=snowfox web open ${name}|" \
+                    -e "s|^Icon=.*|Icon=snowfox-browser|" \
+                    "$WEBAPP_DIR/snowfox-web-${name}.desktop"
+                echo "StartupWMClass=snowfox-app-${id}" >> "$WEBAPP_DIR/snowfox-web-${name}.desktop"
+            fi
 
             ok "webapp added: $name"
             ;;
@@ -145,7 +206,12 @@ EOF
                 return "$SNOWFOX_EXIT_ERROR"
             }
 
-            "$browser" --kiosk "$url" &
+            if [[ -f "$WEBAPP_DATA/${arg}.app" ]]; then
+                _webapp_theme "${arg,,}"
+                setsid -f "$browser" --app "$url" --app-name "$arg" >/dev/null 2>&1
+            else
+                "$browser" --kiosk "$url" &
+            fi
             ;;
 
         remove)
@@ -154,14 +220,14 @@ EOF
                 return "$SNOWFOX_EXIT_ERROR"
             }
 
-            rm -f "$WEBAPP_DATA/${arg}.url"
+            rm -f "$WEBAPP_DATA/${arg}.url" "$WEBAPP_DATA/${arg}.app"
             rm -f "$WEBAPP_DIR/snowfox-web-${arg}.desktop"
 
             ok "webapp removed: $arg"
             ;;
 
         *)
-            err "usage: snowfox web <add|list|open|remove>"
+            err "usage: snowfox web <add|list|open|remove> [--app]"
             return "$SNOWFOX_EXIT_ERROR"
             ;;
     esac

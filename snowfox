@@ -119,7 +119,7 @@ esac
 # ─── Uniform --help (never executes the command) ──────────
 case "${1:-}" in
     update|up|profile|prof|doctor|doc|reset|rst|kill|air|airmode|gpu|stream|\
-    download|dl|fetch|auto|autostart|layout|lay|web|webapp|stash|theme|set|\
+    download|dl|fetch|auto|autostart|layout|lay|web|webapp|app|stash|theme|set|\
     settings|bt|bluetooth|user|def|defaults|snap)
         case "${2:-}" in
             -h|--help|help) cmd_help_topic "$1"; exit $? ;;
@@ -153,7 +153,8 @@ case "${1:-}" in
     # Desktop
     auto|autostart)       cmd_start "${2:-}" "${3:-}" ;;
     layout|lay)           cmd_layout "${2:-}" ;;
-    web|webapp)           cmd_webapp "${2:-}" "${3:-}" "${4:-}" ;;
+    web|webapp)           cmd_webapp "${@:2}" ;;
+    app)                  cmd_app "${@:2}" ;;
 
     # Stash (unified apt + snowfox-repo package manager)
     stash)                cmd_stash "${@:2}" ;;

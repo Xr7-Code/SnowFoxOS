@@ -64,7 +64,7 @@ _snowfox_commands() {
         help status update profile doctor reset \
         gpu kill air audit \
         stream download fetch \
-        auto layout web \
+        auto layout web app \
         stash theme wallpaper \
         set bt kb lang region tz user def \
         snap
