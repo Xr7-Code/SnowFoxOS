@@ -77,6 +77,82 @@ cmd_app() {
     esac
 }
 
+# Fetches the site's own icon (no third-party favicon service) and puts it into
+# the menu entry. Runs in the background; without an icon the default stays.
+_webapp_favicon() {
+    local name="$1" url="$2"
+    command -v python3 >/dev/null 2>&1 || return 0
+    local script
+    script="$(cat <<'PY'
+import os, re, sys, urllib.parse, urllib.request
+from html.parser import HTMLParser
+
+url, desktop, base = sys.argv[1:4]
+
+def get(u, limit=2_000_000):
+    if urllib.parse.urlsplit(u).scheme not in ("http", "https"):
+        raise ValueError(u)
+    req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) SnowFox"})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return r.read(limit), r.geturl()
+
+class Links(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.icons = []
+    def handle_starttag(self, tag, attrs):
+        a = {k: v or "" for k, v in attrs}
+        rel = a.get("rel", "").lower().split()
+        if tag != "link" or not a.get("href") or not ({"icon", "apple-touch-icon"} & set(rel)):
+            return
+        size = max([int(n) for n in re.findall(r"(\d+)x", a.get("sizes", "").lower())] or [0])
+        if "apple-touch-icon" in rel:
+            size = size or 180
+        if a["href"].split("?")[0].endswith(".svg"):
+            size = 150
+        self.icons.append((size, a["href"]))
+
+def kind(d):
+    if d.startswith(b"\x89PNG"): return "png"
+    if d.startswith(b"\x00\x00\x01\x00"): return "ico"
+    if d.startswith(b"\xff\xd8\xff"): return "jpg"
+    if d.startswith(b"GIF8"): return "gif"
+    if b"<svg" in d[:1000] and b"<html" not in d[:1000].lower(): return "svg"
+
+candidates = []
+try:
+    page, final = get(url)
+    p = Links()
+    p.feed(page.decode("utf-8", "replace"))
+    candidates = [urllib.parse.urljoin(final, h) for _, h in sorted(p.icons, key=lambda i: -i[0])]
+except Exception:
+    pass
+candidates.append(urllib.parse.urljoin(url, "/favicon.ico"))
+
+for c in candidates:
+    try:
+        data, _ = get(c)
+    except Exception:
+        continue
+    ext = kind(data)
+    if not ext or not os.path.isfile(desktop):
+        continue
+    os.makedirs(os.path.dirname(base), exist_ok=True)
+    icon = base + "." + ext
+    with open(icon, "wb") as f:
+        f.write(data)
+    with open(desktop) as f:
+        text = f.read()
+    with open(desktop, "w") as f:
+        f.write(re.sub(r"(?m)^Icon=.*$", lambda m: "Icon=" + icon, text))
+    break
+PY
+)"
+    setsid -f python3 -I -c "$script" "$url" \
+        "$HOME/.local/share/applications/snowfox-web-${name}.desktop" \
+        "$HOME/.local/share/snowfox/webapp-icons/${name}" </dev/null >/dev/null 2>&1
+}
+
 _app_add() {
     local name="$1" url="$2"
     if [[ -z "$name" || -z "$url" ]]; then
@@ -216,6 +292,8 @@ EOF
                 _webapp_theme "$id"
             fi
 
+            _webapp_favicon "$name" "$url"
+
             ok "webapp added: $name"
             ;;
 
@@ -249,6 +327,8 @@ EOF
 
             rm -f "$WEBAPP_DATA/${arg}.url" "$WEBAPP_DATA/${arg}.app"
             rm -f "$WEBAPP_DIR/snowfox-web-${arg}.desktop"
+            [[ "$arg" =~ ^[a-zA-Z0-9._-]+$ ]] \
+                && rm -f "$HOME/.local/share/snowfox/webapp-icons/${arg}".{png,ico,jpg,gif,svg}
 
             ok "webapp removed: $arg"
             ;;
