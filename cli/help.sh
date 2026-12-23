@@ -79,7 +79,7 @@ cmd_help() {
     _help_item "snowfox auto <list|enable|disable>" "Manage autostart entries"
     _help_item "snowfox layout <tiling|floating>"   "Switch window mode"
     _help_item "snowfox web <add|list|open|remove>" "Manage WebApps"
-        _help_item "snowfox app <name> [url]" "Start a site as app (no tabs/address bar)"
+        _help_item "snowfox app <name> [url]" "Add <url> or start a web app (no tabs/address bar)"
     printf '\n'
 
     _help_group "Theme"

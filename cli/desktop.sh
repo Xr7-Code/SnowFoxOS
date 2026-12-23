@@ -58,7 +58,7 @@ cmd_layout() {
 }
 
 # snowfox app <name> [url]: always app mode. With a URL the app is registered
-# (menu entry) and started; without one an existing app is started.
+# (menu entry) but not started; without one an existing app is started.
 cmd_app() {
     local name="${1:-}" url="${2:-}"
     if [[ -z "$name" ]]; then
@@ -68,16 +68,26 @@ cmd_app() {
     if [[ -n "$url" ]]; then
         [[ "$url" == *://* ]] || url="https://$url"
         cmd_webapp add "$name" "$url" --app || return
+        info "start it with: snowfox app $name (or from rofi)"
+        return 0
     elif [[ -f "$HOME/.config/snowfox/webapps/${name}.url" ]]; then
         cmd_webapp add "$name" "$(cat "$HOME/.config/snowfox/webapps/${name}.url")" --app >/dev/null || return
     fi
     cmd_webapp open "$name"
 }
 
+# Profile id the browser derives from the URL (host name) for 'snowfox-browser --app'.
+_webapp_id() {
+    local n="${1#*://}" id
+    n="${n%%[/?#]*}"
+    id="$(printf '%s' "$n" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9._-' '-')"
+    case "$id" in ""|.*) id="app-$id" ;; esac
+    printf '%s\n' "$id"
+}
+
 # Give a web app profile the same theme overrides as the main browser profile.
 _webapp_theme() {
     local id="$1" base="$HOME/.config/snowfox-browser"
-    [[ "$id" == .* ]] && id="app-$id"
     local f
     for f in user-overrides.js chrome/userChrome-overrides.css chrome/userContent-overrides.css; do
         [[ -f "$base/profile/$f" ]] || continue
@@ -181,8 +191,8 @@ EOF
             # no desktop-entry escaping and the theme reaches the app profile.
             if $app_mode; then
                 : > "$WEBAPP_DATA/${name}.app"
-                local id="${name,,}"
-                [[ "$id" == .* ]] && id="app-$id"
+                local id
+                id="$(_webapp_id "$url")"
                 sed -i -e "s|^Exec=.*|Exec=snowfox web open ${name}|" \
                     -e "s|^Icon=.*|Icon=snowfox-browser|" \
                     "$WEBAPP_DIR/snowfox-web-${name}.desktop"
@@ -207,8 +217,8 @@ EOF
             }
 
             if [[ -f "$WEBAPP_DATA/${arg}.app" ]]; then
-                _webapp_theme "${arg,,}"
-                setsid -f "$browser" --app "$url" --app-name "$arg" >/dev/null 2>&1
+                _webapp_theme "$(_webapp_id "$url")"
+                setsid -f "$browser" --app "$url" >/dev/null 2>&1
             else
                 "$browser" --kiosk "$url" &
             fi
