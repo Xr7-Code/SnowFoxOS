@@ -57,23 +57,35 @@ cmd_layout() {
     esac
 }
 
-# snowfox app <name> [url]: always app mode. With a URL the app is registered
-# (menu entry) but not started; without one an existing app is started.
+# snowfox app: SnowFox Browser web apps (always --app mode).
+#   add <name> <url> | list | open <name> | remove <name>
+# Short forms: 'app <name> <url>' adds, 'app <name>' opens.
 cmd_app() {
-    local name="${1:-}" url="${2:-}"
-    if [[ -z "$name" ]]; then
-        err "usage: snowfox app <name> [url]"
+    local sub="${1:-list}"
+    case "$sub" in
+        list|ls)   cmd_webapp list ;;
+        add)       _app_add "${2:-}" "${3:-}" ;;
+        open)      cmd_webapp open "${2:-}" ;;
+        remove|rm) cmd_webapp remove "${2:-}" ;;
+        *)
+            if [[ -n "${2:-}" ]]; then
+                _app_add "$sub" "$2"
+            else
+                cmd_webapp open "$sub"
+            fi
+            ;;
+    esac
+}
+
+_app_add() {
+    local name="$1" url="$2"
+    if [[ -z "$name" || -z "$url" ]]; then
+        err "usage: snowfox app add <name> <url>"
         return "$SNOWFOX_EXIT_ERROR"
     fi
-    if [[ -n "$url" ]]; then
-        [[ "$url" == *://* ]] || url="https://$url"
-        cmd_webapp add "$name" "$url" --app || return
-        info "start it with: snowfox app $name (or from rofi)"
-        return 0
-    elif [[ -f "$HOME/.config/snowfox/webapps/${name}.url" ]]; then
-        cmd_webapp add "$name" "$(cat "$HOME/.config/snowfox/webapps/${name}.url")" --app >/dev/null || return
-    fi
-    cmd_webapp open "$name"
+    [[ "$url" == *://* ]] || url="https://$url"
+    cmd_webapp add "$name" "$url" --app || return
+    info "start it from rofi ($name) or with: snowfox app open $name"
 }
 
 # Profile id the browser derives from the URL (host name) for 'snowfox-browser --app'.
@@ -187,16 +199,21 @@ Categories=Network;WebBrowser;
 StartupNotify=true
 EOF
 
-            # App mode: the launcher goes through 'web open', so the URL needs
-            # no desktop-entry escaping and the theme reaches the app profile.
+            # App mode: the menu entry starts the browser itself. In Exec the
+            # URL is quoted, with '$' and '%' escaped as the desktop spec wants.
             if $app_mode; then
                 : > "$WEBAPP_DATA/${name}.app"
                 local id
                 id="$(_webapp_id "$url")"
-                sed -i -e "s|^Exec=.*|Exec=snowfox web open ${name}|" \
+                local q="${url//\$/\\\\\$}"
+                q="${q//%/%%}"
+                # sed replacement text: keep backslashes, '&' and '|' literal
+                q="${q//\\/\\\\}"; q="${q//&/\\&}"; q="${q//|/\\|}"
+                sed -i -e "s|^Exec=.*|Exec=${browser} --app \"${q}\"|" \
                     -e "s|^Icon=.*|Icon=snowfox-browser|" \
                     "$WEBAPP_DIR/snowfox-web-${name}.desktop"
                 echo "StartupWMClass=snowfox-app-${id}" >> "$WEBAPP_DIR/snowfox-web-${name}.desktop"
+                _webapp_theme "$id"
             fi
 
             ok "webapp added: $name"
