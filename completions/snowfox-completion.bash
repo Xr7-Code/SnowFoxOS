@@ -123,11 +123,16 @@ _snowfox_complete() {
             mapfile -t COMPREPLY < <(compgen -W "tiling floating" -- "$cur")
             ;;
         stash)
-            mapfile -t COMPREPLY < <(compgen -W "browser media office dev privacy games addons list find info install update remove" -- "$cur")
+            mapfile -t COMPREPLY < <(compgen -W "browser media office dev privacy games addons list find info install upgrade update remove bluetui" -- "$cur")
+            ;;
+        install|add)
+            if [[ "${COMP_WORDS[1]:-}" == "stash" ]]; then
+                mapfile -t COMPREPLY < <(compgen -W "bluetui" -- "$cur")
+            fi
             ;;
         remove|rm|update|upgrade|info)
             if [[ "${COMP_WORDS[1]:-}" == "stash" ]]; then
-                mapfile -t COMPREPLY < <(compgen -W "$(_snowfox_installed_packages | sort -u)" -- "$cur")
+                mapfile -t COMPREPLY < <(compgen -W "$(_snowfox_installed_packages | sort -u) bluetui" -- "$cur")
             fi
             ;;
         snap)

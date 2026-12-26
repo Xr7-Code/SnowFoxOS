@@ -27,6 +27,13 @@ readonly _STASH_STATE_DIR="/var/lib/snowfox/stash"
 readonly _STASH_BIN_DIR="/usr/local/bin"
 readonly _STASH_PLUGIN_DIR="/usr/local/lib/snowfox/plugins"
 
+# bluetui is not in Debian 12: prebuilt binary from the upstream GitHub release.
+# Fallback pin, used when the release lookup fails and lib/checksums.sh is absent.
+readonly _STASH_BLUETUI_REPO="pythops/bluetui"
+readonly _STASH_BLUETUI_ASSET="bluetui-x86_64-linux-musl"
+readonly _STASH_BLUETUI_PIN_VERSION="v0.8.2"
+readonly _STASH_BLUETUI_PIN_SHA256="b476ee473cb4f7a48cd75d440e991bedc835ff5ac704aac1f1992f8e826222fd"
+
 cmd_stash() {
     local -a args=()
     local a
@@ -48,6 +55,7 @@ cmd_stash() {
         update|upgrade)        _stash_dispatch_update "$@" ;;
         remove|rm|uninstall)   _stash_dispatch_remove "$@" ;;
         clean)                 _stash_clean ;;
+        bluetui)               _stash_bluetui_sync ;;
         addons|plugins)        _stash_list_addons ;;
         -h|--help|help)        cmd_help_topic stash ;;
         *)
@@ -132,6 +140,7 @@ _stash_overview() {
     hint "upgrade [name]    upgrade everything, or one package"
     hint "clean             remove unneeded packages and the apt cache"
     hint "addons            SnowFox add-ons (snowfox-* or git URL)"
+    hint "bluetui           install or update the Bluetooth TUI"
 }
 
 # Candidate version of an apt package; empty if it does not exist (or is virtual).
@@ -247,6 +256,11 @@ _stash_info() {
     local target="${1:-}"
     [[ -z "$target" ]] && { err "usage: snowfox stash info <package|snowfox-addon>"; return "${SNOWFOX_EXIT_ERROR:-1}"; }
 
+    if [[ "$target" == bluetui ]]; then
+        _stash_bluetui_info
+        return
+    fi
+
     if _stash_is_repo_target "$target"; then
         local resolved pkg_name repo_url
         resolved="$(_stash_resolve_repo "$target")"
@@ -311,7 +325,9 @@ _stash_dispatch_install() {
         return "${SNOWFOX_EXIT_ERROR:-1}"
     fi
 
-    if _stash_is_repo_target "$target"; then
+    if [[ "$target" == bluetui ]]; then
+        _stash_bluetui_sync
+    elif _stash_is_repo_target "$target"; then
         _stash_install_repo "$target"
     else
         _stash_install_apt "$target"
@@ -326,7 +342,12 @@ _stash_dispatch_update() {
     fi
     if [[ -z "$target" ]]; then
         [[ -d "$_STASH_STATE_DIR" ]] && compgen -G "$_STASH_STATE_DIR/*.meta" >/dev/null && _stash_update_all_repos
-        _stash_upgrade_apt
+        _stash_upgrade_apt || return
+        if [[ -x "$_STASH_BIN_DIR/bluetui" ]]; then
+            _stash_bluetui_sync
+        fi
+    elif [[ "$target" == bluetui ]]; then
+        _stash_bluetui_sync
     elif _stash_is_repo_target "$target"; then
         _stash_install_repo "$target"
     else
@@ -342,7 +363,9 @@ _stash_dispatch_remove() {
         return "${SNOWFOX_EXIT_ERROR:-1}"
     fi
 
-    if _stash_is_repo_target "$target" || [[ -f "$_STASH_STATE_DIR/${target}.meta" ]]; then
+    if [[ "$target" == bluetui ]]; then
+        _stash_bluetui_remove
+    elif _stash_is_repo_target "$target" || [[ -f "$_STASH_STATE_DIR/${target}.meta" ]]; then
         _stash_remove_repo "$target"
     else
         _stash_remove_apt "$target"
@@ -453,6 +476,139 @@ _stash_upgrade_apt() {
             || return "${SNOWFOX_EXIT_ERROR:-1}"
     fi
     ok "done"
+}
+
+# ── bluetui (GitHub release binary) ─────────────────────────
+
+# Installed version as "vX.Y.Z"; empty if not installed.
+_stash_bluetui_installed_version() {
+    local v
+    [[ -x "$_STASH_BIN_DIR/bluetui" ]] || return 0
+    v="$("$_STASH_BIN_DIR/bluetui" --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n1)"
+    [[ -n "$v" ]] && printf 'v%s' "$v"
+}
+
+# Prints "<tag> <sha256>" of the latest upstream release. Fails if GitHub is
+# unreachable or publishes no SHA256 digest for the asset.
+_stash_bluetui_latest() {
+    local json tag sha
+    json="$(curl -fsSL --proto '=https' --tlsv1.2 --max-time 20 \
+        "https://api.github.com/repos/$_STASH_BLUETUI_REPO/releases/latest" 2>/dev/null)" || return 1
+    # one JSON field per line, independent of the response formatting
+    json="$(tr ',{}' '\n\n\n' <<<"$json")"
+    tag="$(sed -n 's/^ *"tag_name": *"\(v[0-9][0-9.]*\)".*/\1/p' <<<"$json" | head -n1)"
+    sha="$(awk -v want="$_STASH_BLUETUI_ASSET" -F'"' '
+        $2 == "name"           { hit = ($4 == want) }
+        hit && $2 == "digest"  { sub(/^sha256:/, "", $4); print $4; exit }' <<<"$json")"
+    [[ -n "$tag" && "$sha" =~ ^[0-9a-f]{64}$ ]] || return 1
+    printf '%s %s\n' "$tag" "$sha"
+}
+
+# Prints "<tag> <sha256>" pinned by SnowFoxOS (lib/checksums.sh if present).
+_stash_bluetui_pinned() {
+    local f="/usr/local/lib/snowfox/lib/checksums.sh" pin=""
+    if [[ -r "$f" ]]; then
+        # subshell: do not leak the installer helpers into the CLI
+        pin="$( source "$f" >/dev/null 2>&1; printf '%s %s' "${BLUETUI_VERSION:-}" "${CHECKSUM_BLUETUI:-}" )"
+    fi
+    [[ "$pin" =~ ^v[0-9.]+\ [0-9a-f]{64}$ ]] || pin="$_STASH_BLUETUI_PIN_VERSION $_STASH_BLUETUI_PIN_SHA256"
+    printf '%s\n' "$pin"
+}
+
+# Install bluetui, or update it if it is already there.
+_stash_bluetui_sync() {
+    _stash_require_root "bluetui" || return "${SNOWFOX_EXIT_ERROR:-1}"
+    header "snowfox stash bluetui"
+
+    if [[ "$(uname -m)" != "x86_64" ]]; then
+        err "bluetui: only x86_64 is supported (this is $(uname -m))"
+        return "${SNOWFOX_EXIT_ERROR:-1}"
+    fi
+    if ! command -v curl >/dev/null 2>&1; then
+        err "curl not found — install with: sudo snowfox stash install curl"
+        return "${SNOWFOX_EXIT_ERROR:-1}"
+    fi
+
+    local current release version sha source="latest release"
+    current="$(_stash_bluetui_installed_version)"
+    if ! release="$(_stash_bluetui_latest)"; then
+        warn "could not look up the latest release — using the SnowFoxOS pinned version"
+        release="$(_stash_bluetui_pinned)"
+        source="pinned"
+    fi
+    version="${release% *}"
+    sha="${release#* }"
+
+    row "installed" "${current:-no}"
+    row "available" "$version ($source)"
+
+    # never downgrade, never reinstall the same version
+    if [[ -n "$current" && "$(printf '%s\n%s\n' "$version" "$current" | sort -V | tail -n1)" == "$current" ]]; then
+        ok "bluetui $current is up to date"
+        return 0
+    fi
+    local action="install"
+    [[ -n "$current" ]] && action="update"
+    if ! ask_confirm "$action bluetui $version?" y; then
+        info "aborted"
+        return 0
+    fi
+
+    if ! _stash_is_installed bluez; then
+        DEBIAN_FRONTEND=noninteractive run_spin "installing bluez" apt-get install -y bluez \
+            || return "${SNOWFOX_EXIT_ERROR:-1}"
+    fi
+
+    local tmp url
+    url="https://github.com/$_STASH_BLUETUI_REPO/releases/download/$version/$_STASH_BLUETUI_ASSET"
+    tmp="$(mktemp)" || { err "mktemp failed"; return "${SNOWFOX_EXIT_ERROR:-1}"; }
+    if ! run_spin "downloading bluetui $version" \
+            curl -fsSL --proto '=https' --tlsv1.2 --max-time 120 -o "$tmp" "$url"; then
+        rm -f "$tmp"
+        err "download failed: $url"
+        return "${SNOWFOX_EXIT_NETWORK:-75}"
+    fi
+    if [[ "$(sha256sum "$tmp" | cut -d' ' -f1)" != "$sha" ]]; then
+        rm -f "$tmp"
+        err "SHA256 mismatch — bluetui was not changed"
+        return "${SNOWFOX_EXIT_ERROR:-1}"
+    fi
+    if ! install -m 0755 "$tmp" "$_STASH_BIN_DIR/bluetui"; then
+        rm -f "$tmp"
+        err "could not write $_STASH_BIN_DIR/bluetui"
+        return "${SNOWFOX_EXIT_ERROR:-1}"
+    fi
+    rm -f "$tmp"
+    ok "bluetui $version installed  →  run: bluetui"
+}
+
+_stash_bluetui_info() {
+    local current
+    current="$(_stash_bluetui_installed_version)"
+    header "snowfox stash info bluetui"
+    row "type"     "GitHub release binary (not in Debian 12)"
+    row "homepage" "https://github.com/$_STASH_BLUETUI_REPO"
+    row "path"     "$_STASH_BIN_DIR/bluetui"
+    if [[ -x "$_STASH_BIN_DIR/bluetui" ]]; then
+        row_dot "status" ok "installed (${current:-version unknown})"
+    else
+        row_dot "status" off "not installed (install with: sudo snowfox stash bluetui)"
+    fi
+}
+
+_stash_bluetui_remove() {
+    _stash_require_root "remove bluetui" || return "${SNOWFOX_EXIT_ERROR:-1}"
+    header "snowfox stash remove bluetui"
+    if [[ ! -e "$_STASH_BIN_DIR/bluetui" ]]; then
+        err "bluetui is not installed"
+        return "${SNOWFOX_EXIT_ERROR:-1}"
+    fi
+    if ! ask_confirm "remove bluetui?" n; then
+        info "aborted"
+        return 0
+    fi
+    rm -f "$_STASH_BIN_DIR/bluetui" || return "${SNOWFOX_EXIT_ERROR:-1}"
+    ok "bluetui removed"
 }
 
 # ── Modular SnowFox Repository Engine ───────────────────────

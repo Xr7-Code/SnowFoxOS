@@ -105,6 +105,7 @@ cmd_help() {
     _help_item "snowfox stash upgrade [pkg]"  "Upgrade all packages or one"
     _help_item "snowfox stash clean"          "Autoremove + clear apt cache"
     _help_item "snowfox stash addons"         "SnowFox add-ons (snowfox-* / git URL)"
+    _help_item "snowfox stash bluetui"        "Install or update the Bluetooth TUI"
     printf '\n'
 
     _help_group "Settings"

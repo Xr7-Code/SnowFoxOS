@@ -288,6 +288,7 @@ For comparison (community benchmarks, `free -h` `used` value — not directly co
 | `snowfox stash list [filter]` | Packages you installed yourself + add-ons |
 | `snowfox stash upgrade [name]` | Upgrade all packages or one |
 | `snowfox stash clean` | Autoremove and clear the apt cache |
+| `snowfox stash bluetui` | Install or update bluetui (GitHub release, SHA256-checked) |
 | `snowfox snap [save\|restore\|diff\|list]` | Config snapshots |
 | `snowfox web [add\|list\|open\|remove]` | Manage web apps |
 | `snowfox auto [list\|enable\|disable]` | Manage autostart |
@@ -461,7 +462,7 @@ including WLAN, username, passwords).
 | GTK theme | Arc-Dark / Arc + SnowFox overrides | Follows the theme (dark/light) |
 | Thermal | thermald | Laptops only, auto-detected |
 | GPU driver (NVIDIA) | Debian non-free, chosen by `nvidia-detect` | DKMS, no CUDA; Nouveau if no driver fits |
-| Bluetooth UI | bluetui | Optional (`snowfox stash`) on the ISO path |
+| Bluetooth UI | bluetui | Optional (`snowfox stash bluetui`) on the ISO path |
 
 ---
 
