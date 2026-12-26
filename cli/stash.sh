@@ -29,6 +29,7 @@ readonly _STASH_PLUGIN_DIR="/usr/local/lib/snowfox/plugins"
 
 # bluetui is not in Debian 12: prebuilt binary from the upstream GitHub release.
 # Fallback pin, used when the release lookup fails and lib/checksums.sh is absent.
+readonly _STASH_BLUETUI_DESKTOP="/usr/local/share/applications/bluetui.desktop"
 readonly _STASH_BLUETUI_REPO="pythops/bluetui"
 readonly _STASH_BLUETUI_ASSET="bluetui-x86_64-linux-musl"
 readonly _STASH_BLUETUI_PIN_VERSION="v0.8.2"
@@ -515,6 +516,23 @@ _stash_bluetui_pinned() {
     printf '%s\n' "$pin"
 }
 
+# Launcher entry so bluetui shows up in Rofi (drun).
+_stash_bluetui_desktop() {
+    mkdir -p "$(dirname "$_STASH_BLUETUI_DESKTOP")" &&
+    printf '%s\n' \
+        '[Desktop Entry]' \
+        'Name=Bluetooth' \
+        'Comment=Manage Bluetooth devices (bluetui)' \
+        "Exec=kitty -e $_STASH_BIN_DIR/bluetui" \
+        'Icon=bluetooth' \
+        'Type=Application' \
+        'Categories=Settings;System;' \
+        'Keywords=bluetui;bluetooth;bt;' \
+        > "$_STASH_BLUETUI_DESKTOP" &&
+    chmod 0644 "$_STASH_BLUETUI_DESKTOP" ||
+        warn "could not create the Rofi entry: $_STASH_BLUETUI_DESKTOP"
+}
+
 # Install bluetui, or update it if it is already there.
 _stash_bluetui_sync() {
     _stash_require_root "bluetui" || return "${SNOWFOX_EXIT_ERROR:-1}"
@@ -544,6 +562,7 @@ _stash_bluetui_sync() {
 
     # never downgrade, never reinstall the same version
     if [[ -n "$current" && "$(printf '%s\n%s\n' "$version" "$current" | sort -V | tail -n1)" == "$current" ]]; then
+        _stash_bluetui_desktop
         ok "bluetui $current is up to date"
         return 0
     fi
@@ -579,7 +598,8 @@ _stash_bluetui_sync() {
         return "${SNOWFOX_EXIT_ERROR:-1}"
     fi
     rm -f "$tmp"
-    ok "bluetui $version installed  →  run: bluetui"
+    _stash_bluetui_desktop
+    ok "bluetui $version installed  →  run: bluetui, or Rofi: Bluetooth"
 }
 
 _stash_bluetui_info() {
@@ -607,7 +627,7 @@ _stash_bluetui_remove() {
         info "aborted"
         return 0
     fi
-    rm -f "$_STASH_BIN_DIR/bluetui" || return "${SNOWFOX_EXIT_ERROR:-1}"
+    rm -f "$_STASH_BIN_DIR/bluetui" "$_STASH_BLUETUI_DESKTOP" || return "${SNOWFOX_EXIT_ERROR:-1}"
     ok "bluetui removed"
 }
 
