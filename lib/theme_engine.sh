@@ -182,11 +182,11 @@ _theme_derive_extra() {
     : "${THEME_BG_HOVER:=${THEME_ACCENT3}}"
     : "${THEME_BORDER:=${THEME_BG2}}"
     : "${THEME_TOOLTIP_BG:=${THEME_ACCENT3}}"
-    : "${THEME_TOOLTIP_FG:=${THEME_FG}}"
     : "${THEME_LINK:=${THEME_ACCENT2}}"
     : "${THEME_ACCENT_FG:=$(_theme_on_accent "$THEME_ACCENT")}"
     : "${THEME_ACCENT2_FG:=$(_theme_on_accent "$THEME_ACCENT2")}"
     : "${THEME_ACCENT3_FG:=$(_theme_on_accent "$THEME_ACCENT3")}"
+    : "${THEME_TOOLTIP_FG:=${THEME_ACCENT3_FG}}"
     export THEME_BG_HOVER THEME_BORDER THEME_TOOLTIP_BG THEME_TOOLTIP_FG THEME_LINK
     export THEME_ACCENT_FG THEME_ACCENT2_FG THEME_ACCENT3_FG
 }
@@ -498,19 +498,18 @@ _render_picom() {
     local f="$1"
     local content
     content=$(cat <<EOF
-# SnowFoxOS palette (generated) — opacity is ALWAYS 1.0
-shadow = true;
-shadow-radius = 20;
-shadow-offset-x = -10;
-shadow-offset-y = 6;
-shadow-opacity = 0.25;
+# SnowFoxOS palette (generated) — only theme colors belong here.
+# libconfig rejects duplicate keys: everything else stays outside the block.
 shadow-color = "${THEME_BG}";
-fading = false;
-corner-radius = 12;
-backend = "xrender";
-vsync = false;
 EOF
 )
+    # Drop a shadow-color left outside the block (older configs): a second
+    # definition makes picom reject the whole file.
+    local tmp="$f.tmp.$$"
+    awk '/# BEGIN SNOWFOX PALETTE/{b=1} /# END SNOWFOX PALETTE/{b=0}
+         !b && /^[[:space:]]*shadow-color[[:space:]]*=/{next} {print}' "$f" > "$tmp" \
+        && cat "$tmp" > "$f"
+    rm -f "$tmp"
     _render_block "$f" "# BEGIN SNOWFOX PALETTE" "# END SNOWFOX PALETTE" "$content"
 }
 
@@ -589,7 +588,7 @@ _render_gtk_css() {
 @define-color fg_color          ${THEME_FG};
 @define-color fg_dim_color      ${THEME_FG_DIM};
 @define-color selected_bg_color ${THEME_ACCENT};
-@define-color selected_fg_color ${THEME_BG};
+@define-color selected_fg_color ${THEME_ACCENT_FG};
 @define-color purple_hover      ${THEME_ACCENT2};
 @define-color purple_active     ${THEME_ACCENT3};
 @define-color border_color      ${THEME_BORDER};
@@ -602,13 +601,14 @@ _render_gtk_css() {
 @define-color theme_base_color                   ${THEME_BG2};
 @define-color theme_text_color                   ${THEME_FG};
 @define-color theme_selected_bg_color            ${THEME_ACCENT};
-@define-color theme_selected_fg_color            ${THEME_BG};
+@define-color theme_selected_fg_color            ${THEME_ACCENT_FG};
 @define-color theme_unfocused_bg_color           ${THEME_BG};
 @define-color theme_unfocused_fg_color           ${THEME_FG_DIM};
 @define-color theme_unfocused_base_color         ${THEME_BG2};
 @define-color theme_unfocused_text_color         ${THEME_FG};
 @define-color theme_unfocused_selected_bg_color  ${THEME_ACCENT3};
-@define-color theme_unfocused_selected_fg_color  ${THEME_BG};
+@define-color theme_unfocused_selected_fg_color  ${THEME_ACCENT3_FG};
+@define-color active_fg_color                    ${THEME_ACCENT3_FG};
 @define-color theme_tooltip_bg_color             ${THEME_TOOLTIP_BG};
 @define-color theme_tooltip_fg_color             ${THEME_TOOLTIP_FG};
 @define-color insensitive_bg_color               ${THEME_BG};
@@ -632,7 +632,7 @@ _render_gtk_css() {
 /* ── GTK4 / libadwaita: :root tokens ─────────────────────── */
 :root {
     --accent-bg-color:          ${THEME_ACCENT};
-    --accent-fg-color:          ${THEME_BG};
+    --accent-fg-color:          ${THEME_ACCENT_FG};
     --accent-color:             ${THEME_ACCENT2};
 
     --destructive-bg-color:     ${THEME_STATUS_RED};
@@ -673,13 +673,13 @@ _render_gtk_css() {
     --dialog-bg-color:          ${THEME_BG};
     --dialog-fg-color:          ${THEME_FG};
 
-    --popover-bg-color:         ${THEME_BG_HOVER};
+    --popover-bg-color:         ${THEME_BG2};
     --popover-fg-color:         ${THEME_FG};
 
     --shade-color:              rgba(0,0,0,0.25);
     --scrollbar-outline-color:  rgba(0,0,0,0.3);
 
-    --thumbnail-bg-color:       ${THEME_BG_HOVER};
+    --thumbnail-bg-color:       ${THEME_BG2};
     --thumbnail-fg-color:       ${THEME_FG};
 }
 
@@ -708,7 +708,7 @@ button {
     min-height: 22px;
 }
 button:hover { background-color: @bg_hover_color; border-color: @selected_bg_color; }
-button:active, button:checked { background-color: @purple_active; color: @selected_fg_color; border-color: @selected_bg_color; }
+button:active, button:checked { background-color: @purple_active; color: @active_fg_color; border-color: @selected_bg_color; }
 button:disabled { background-color: @bg_color; color: @fg_dim_color; }
 button.suggested-action { background-color: @selected_bg_color; color: @selected_fg_color; border-color: @selected_bg_color; }
 button.suggested-action:hover { background-color: @purple_hover; border-color: @purple_hover; }
@@ -717,7 +717,7 @@ button.destructive-action { background-color: @error_color; color: @selected_fg_
 toolbar, .toolbar { background-color: @bg_color; padding: 3px 4px; }
 toolbar button { background-color: transparent; border-color: transparent; border-radius: 6px; padding: 4px 6px; }
 toolbar button:hover { background-color: @bg_hover_color; border-color: alpha(@selected_bg_color, 0.5); }
-toolbar button:checked, toolbar button:active { background-color: @purple_active; border-color: @selected_bg_color; color: @selected_fg_color; }
+toolbar button:checked, toolbar button:active { background-color: @purple_active; border-color: @selected_bg_color; color: @active_fg_color; }
 toolbar separator { background-color: @border_color; min-width: 1px; margin: 4px 4px; }
 
 entry, spinbutton {
@@ -745,7 +745,7 @@ label selection, .view selection, *:selected {
 selection:backdrop, entry selection:backdrop, textview text selection:backdrop,
 label selection:backdrop, .view selection:backdrop, *:selected:backdrop {
     background-color: @purple_active;
-    color: @selected_fg_color;
+    color: @active_fg_color;
 }
 
 menubar { background-color: @bg_color; color: @fg_color; }
@@ -795,7 +795,7 @@ treeview row:selected:backdrop, iconview:selected:backdrop,
 listbox row:selected:backdrop, row:selected:backdrop,
 cell:selected:backdrop {
     background-color: @purple_active;
-    color: @selected_fg_color;
+    color: @active_fg_color;
 }
 
 treeview.view.expander { -gtk-icon-source: -gtk-icontheme("pan-end-symbolic"); color: @fg_dim_color; }
@@ -815,7 +815,7 @@ treeview header button {
     border-color: alpha(@fg_dim_color, 0.35);
 }
 treeview header button:hover { background-color: @bg_hover_color; color: @fg_color; }
-treeview header button:active, treeview header button:checked { background-color: @purple_active; color: @selected_fg_color; }
+treeview header button:active, treeview header button:checked { background-color: @purple_active; color: @active_fg_color; }
 
 notebook > header { background-color: @bg_alt_color; border-color: @border_color; }
 notebook > header > tabs > tab { background-color: transparent; color: @fg_dim_color; padding: 5px 12px; border: 0 solid transparent; border-radius: 0; }
@@ -1284,11 +1284,14 @@ theme_apply() {
         # via the XSETTINGS protocol — no GTK app restart needed.
         pkill -HUP -x xsettingsd 2>/dev/null || true
 
+        # kitty: SIGUSR1 reloads kitty.conf in every running window.
+        pkill -USR1 -x kitty 2>/dev/null || true
+
         # polybar: must be restarted (no reload signal); the launch script
         # handles monitor detection and kills the old instance.
         local polybar_launch="${CONFIG_ROOT:-${TARGET_HOME:-$HOME}/.config}/polybar/launch.sh"
         if [[ -x "$polybar_launch" && -n "${DISPLAY:-}" ]]; then
-            ( setsid bash "$polybar_launch" </dev/null >/dev/null 2>&1 & )
+            ( POLYBAR_DELAY=0 setsid bash "$polybar_launch" </dev/null >/dev/null 2>&1 & )
         elif [[ -x "$polybar_launch" ]]; then
             :   # no X session (e.g. first-boot setup): polybar starts with i3
         else

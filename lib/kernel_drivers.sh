@@ -37,11 +37,18 @@ info "Checking CPU & system compatibility..."
 USE_XANMOD=false
 grep -q "avx2" /proc/cpuinfo && USE_XANMOD=true \
     || warn "CPU does not support AVX2 — using standard Debian kernel"
+if grep -qx 'xanmod=false' /etc/snowfox-answers 2>/dev/null; then
+    USE_XANMOD=false
+    info "XanMod not selected in the installer"
+fi
 
-info "Installing DKMS tools..."
-wait_apt
-apt-get install -y --no-install-recommends dkms libdw-dev clang lld llvm
-success "DKMS tools installed"
+# Only NVIDIA needs out-of-tree modules; clang/llvm are a large download.
+if lspci 2>/dev/null | grep -iE 'vga|3d|display' | grep -qi nvidia; then
+    info "Installing DKMS tools..."
+    wait_apt
+    apt-get install -y --no-install-recommends dkms libdw-dev clang lld llvm
+    success "DKMS tools installed"
+fi
 
 if $USE_XANMOD; then
     info "Installing XanMod LTS kernel..."

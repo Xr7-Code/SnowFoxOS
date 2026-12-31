@@ -137,6 +137,7 @@ else
         "console=ttyS0,115200"
         "console=tty0"
         "nomodeset"
+        "theme=dark"
         "simple-cdd/profiles=snowfox"
     )
 fi
@@ -395,6 +396,11 @@ fi
 # Refresh every file we changed on the disc tree (md5sum.txt was
 # written just before this hook ran). boot1/isolinux files are not
 # listed in md5sum.txt (they live outside CD1), only CD1 files are.
+# Installer screens: SnowFoxOS names and questions.
+bash "$IB_SCRIPTS/patch-initrd.sh" "$CDDIR/install.amd/initrd.gz" "$REPO_ROOT/installer/di" \
+    || ib_die "disc-end hook: initrd branding failed"
+md5_refresh "install.amd/initrd.gz"
+
 md5_refresh "boot/grub/grub.cfg"
 if [[ -d "$THEME_DIR" ]]; then
     while IFS= read -r -d '' f; do

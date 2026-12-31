@@ -84,7 +84,6 @@ lm-sensors
 locales
 lxappearance
 lxpolkit
-pkexec
 lz4
 mc
 mesa-va-drivers
@@ -101,6 +100,7 @@ pipewire
 pipewire-alsa
 pipewire-audio
 pipewire-pulse
+pkexec
 playerctl
 plymouth
 plymouth-themes

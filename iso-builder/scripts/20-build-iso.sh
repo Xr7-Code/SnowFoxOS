@@ -180,7 +180,7 @@ CONF="$PROFILES/simple-cdd.conf"
     # GRUB on real hardware (reproduced on the target board with every
     # d-i-based ISO). Safe mode additionally carries the d-i troubleshooting
     # ladder (noapic nolapic, then acpi=off).
-    SNOWFOX_KERNEL_PARAMS+=" nomodeset"
+    SNOWFOX_KERNEL_PARAMS+=" nomodeset theme=dark"
     echo "SNOWFOX_KERNEL_PARAMS=\"$SNOWFOX_KERNEL_PARAMS\""
 } > "$CONF"
 

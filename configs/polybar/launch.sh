@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SnowFoxOS — Polybar launcher
-sleep 2
+# The delay is only needed at login; theme switches set POLYBAR_DELAY=0.
+sleep "${POLYBAR_DELAY:-2}"
 killall -q polybar || true
 while pgrep -u "$UID" -x polybar >/dev/null; do sleep 0.1; done
 PRIMARY=$(xrandr --query | grep " connected primary" | cut -d" " -f1)

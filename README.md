@@ -385,7 +385,7 @@ including WLAN, username, passwords).
    ```
 
    The stick boots on legacy BIOS and on 64-bit UEFI. A CD/DVD burn works
-   too, but the USB path is what CI tests explicitly.
+   too, but the USB path is the one the verify script tests.
 4. **Disable Secure Boot** in the UEFI firmware before booting the stick.
    SnowFoxOS uses unsigned kernels and modules (XanMod, NVIDIA DKMS); the
    installer warns loudly when it detects enabled Secure Boot, and the
