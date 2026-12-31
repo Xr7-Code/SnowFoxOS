@@ -34,16 +34,30 @@ if [[ ! -f /var/lib/snowfox/net-offline ]] && declare -F ensure_debian_sources >
     ensure_debian_sources || true
 fi
 
-if command -v aideinit >/dev/null 2>&1; then
-    if [[ ! -f /var/lib/aide/aide.db ]]; then
-        info "Initialising deferred AIDE baseline..."
-        if aideinit -y -f >/dev/null 2>&1 && [[ -f /var/lib/aide/aide.db.new ]]; then
-            mv /var/lib/aide/aide.db.new /var/lib/aide/aide.db
-            chmod 0600 /var/lib/aide/aide.db
-            success "AIDE baseline initialised"
-        else
-            warn "AIDE baseline not initialised — run 'sudo aideinit' later"
-        fi
+# The AIDE baseline hashes /usr and /etc and takes minutes. Build it in the
+# background at idle priority instead of holding up the login prompt. The
+# unit stays enabled, so an interrupted run is repeated on the next boot.
+if command -v aideinit >/dev/null 2>&1 && [[ ! -f /var/lib/aide/aide.db ]]; then
+    cat > /etc/systemd/system/snowfox-aide-init.service <<'EOF'
+[Unit]
+Description=SnowFoxOS AIDE baseline (background)
+ConditionPathExists=!/var/lib/aide/aide.db
+
+[Service]
+Type=simple
+Nice=19
+IOSchedulingClass=idle
+ExecStart=/bin/sh -c 'aideinit -y -f && mv /var/lib/aide/aide.db.new /var/lib/aide/aide.db && chmod 0600 /var/lib/aide/aide.db'
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    systemctl daemon-reload 2>/dev/null || true
+    if systemctl enable snowfox-aide-init.service >/dev/null 2>&1 \
+       && systemctl start --no-block snowfox-aide-init.service; then
+        success "AIDE baseline is being built in the background"
+    else
+        warn "AIDE baseline not started — run 'sudo aideinit' later"
     fi
 fi
 
@@ -81,13 +95,14 @@ if ! _grub_ok; then
 else
     success "GRUB theme, splash and USB parameters present"
 fi
+# Rebuilding every initramfs is slow: only do it when the theme was wrong.
 if command -v plymouth-set-default-theme >/dev/null 2>&1; then
     if [[ "$(plymouth-set-default-theme 2>/dev/null)" != "snowfox" ]]; then
         plymouth-set-default-theme snowfox 2>/dev/null || true
+        update-initramfs -u -k all >/dev/null 2>&1 \
+            && success "initramfs rebuilt (Plymouth logo)" \
+            || warn "initramfs rebuild failed"
     fi
-    update-initramfs -u -k all >/dev/null 2>&1 \
-        && success "initramfs rebuilt (Plymouth logo)" \
-        || warn "initramfs rebuild failed"
 fi
 
 if [[ -n "$USER_UID" ]]; then

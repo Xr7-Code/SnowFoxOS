@@ -205,7 +205,7 @@ fi
 
 # 4. System setup (theme, firewall, boot menu, session) — works offline
 FIRSTBOOT_RC=0
-run_step "System setup (nightfox theme, firewall, boot menu, Plymouth)" run_phase firstboot || FIRSTBOOT_RC=$?
+run_step "System setup (theme, firewall, boot menu, Plymouth)" run_phase firstboot || FIRSTBOOT_RC=$?
 # The boot menu, Plymouth logo and initramfs only take effect after a reboot.
 (( FIRSTBOOT_RC == 0 && ATTEMPTS == 1 )) && REBOOT_RECOMMENDED=true
 
@@ -232,7 +232,9 @@ check() {
     log "check '${label}': rc=${rc}"
 }
 
-check_theme()    { [[ "$(head -n1 "$TARGET_HOME/.config/snowfox/theme" 2>/dev/null | tr -d '[:space:]')" == "nightfox" ]]; }
+WANT_THEME="$(sed -n 's/^theme=//p' /etc/snowfox-answers 2>/dev/null)"
+WANT_THEME="${WANT_THEME:-nightfox}"
+check_theme()    { [[ "$(head -n1 "$TARGET_HOME/.config/snowfox/theme" 2>/dev/null | tr -d '[:space:]')" == "$WANT_THEME" ]]; }
 check_ufw()      { ufw status 2>/dev/null | grep -q '^Status: active'; }
 check_font()     { fc-list 2>/dev/null | grep -qi 'JetBrainsMono Nerd'; }
 check_cursor()   { [[ -d /usr/share/icons/Bibata-Modern-Classic ]]; }
@@ -241,7 +243,7 @@ check_usb()      { grep -q 'usbcore.autosuspend=-1' /etc/default/grub; }
 check_plymouth() { [[ "$(plymouth-set-default-theme 2>/dev/null)" == "snowfox" ]]; }
 check_xanmod()   { dpkg -l 'linux-xanmod*' 2>/dev/null | grep -q '^ii'; }
 
-check "Theme: nightfox"                 check_theme
+check "Theme: $WANT_THEME"                 check_theme
 check "Firewall (ufw) active"           check_ufw
 check "Nerd Font (JetBrainsMono)"       check_font
 check "Bibata cursor"                   check_cursor
@@ -250,7 +252,8 @@ check "foxdock"                         command -v foxdock
 check "GRUB theme + splash"             check_grub
 check "USB boot parameters"             check_usb
 check "Plymouth theme: snowfox"         check_plymouth
-check "XanMod kernel installed"         check_xanmod
+grep -qx 'xanmod=false' /etc/snowfox-answers 2>/dev/null \
+    || check "XanMod kernel installed"      check_xanmod
 
 KB="$(sed -n 's/^XKBLAYOUT=//p' /etc/default/keyboard 2>/dev/null | tr -d '"' | head -n1)"
 

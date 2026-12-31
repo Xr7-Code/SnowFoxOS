@@ -80,6 +80,16 @@ run_step() {
 run_step "10-apt-policy.sh" || { echo "[late] aborting"; exit 1; }
 run_step "20-base.sh"       || { echo "[late] aborting"; exit 1; }
 
+# Theme chosen in the installer: stored now, rendered at first boot.
+THEME="$(sed -n 's/^theme=//p' /etc/snowfox-answers 2>/dev/null || true)"
+case "$THEME" in
+    nightfox|dayfox|mono)
+        install -d -o "$TARGET_USER" -g "$TARGET_USER" "$TARGET_HOME/.config/snowfox"
+        printf '%s\n' "$THEME" > "$TARGET_HOME/.config/snowfox/theme"
+        chown "$TARGET_USER:$TARGET_USER" "$TARGET_HOME/.config/snowfox/theme"
+        ;;
+esac
+
 # 30-gpu.sh may exit 75 (no network). That is NOT fatal.
 if run_step "30-gpu.sh"; then
     :

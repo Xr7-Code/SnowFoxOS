@@ -1,0 +1,22 @@
+Template: snowfox/theme
+Type: select
+Choices: nightfox, dayfox, mono
+Default: nightfox
+Description: Which SnowFoxOS theme do you want?
+ nightfox is dark with a purple accent, dayfox is light and mono is grey.
+ You can change it later with "snowfox theme".
+Description-de.UTF-8: Welches SnowFoxOS-Theme möchtest du?
+ nightfox ist dunkel mit violettem Akzent, dayfox ist hell und mono grau.
+ Du kannst es später mit "snowfox theme" ändern.
+
+Template: snowfox/xanmod
+Type: boolean
+Default: true
+Description: Install the XanMod kernel?
+ XanMod is tuned for desktop responsiveness. It is downloaded from
+ xanmod.org and needs a CPU with AVX2. Without it, the Debian kernel is
+ used and the setup is faster.
+Description-de.UTF-8: XanMod-Kernel installieren?
+ XanMod ist auf ein reaktionsschnelles System abgestimmt. Er wird von
+ xanmod.org geladen und braucht eine CPU mit AVX2. Ohne ihn bleibt der
+ Debian-Kernel und die Einrichtung geht schneller.

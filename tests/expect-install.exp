@@ -278,6 +278,11 @@ expect {
         puts "INSTALL_UNEXPECTED_MIRROR_PROMPT: preseed apt-setup/use_mirror=false missing?"
         exit 1
     }
+    # SnowFoxOS questions (installer/di): accept the defaults.
+    -re "Which SnowFoxOS theme|SnowFoxOS-Theme|Install the XanMod kernel|XanMod-Kernel installieren" {
+        sleep 2
+        send "\r"; exp_continue
+    }
     -re "Installation complete|Installation abgeschlossen|Finish the installation|Installation abschlie.en" {
         sleep 1
         send "\r"

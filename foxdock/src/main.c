@@ -127,7 +127,7 @@ int main(void) {
     config_load(conf, &cfg);
 
     int width  = cfg.icon_size + 2 * cfg.padding;
-    int height = cfg.padding * 2 + cfg.n_entries * (cfg.icon_size + cfg.padding);
+    int height = cfg.padding + cfg.n_entries * (cfg.icon_size + cfg.padding);
     if (height < 200) height = 200;
 
     int screen_height = DisplayHeight(dpy, screen);
@@ -173,6 +173,18 @@ int main(void) {
     XChangeProperty(dpy, win, strut_atom, XA_CARDINAL, 32,
                     PropModeReplace, (unsigned char *)strut, 12);
 
+    /* Typ DOCK: i3 ignoriert override-redirect-Fenster ohnehin, picom
+     * gibt dem Dock damit aber weder Schatten noch eigene Eckenrundung. */
+    Atom type_atom = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE", False);
+    Atom dock_atom = XInternAtom(dpy, "_NET_WM_WINDOW_TYPE_DOCK", False);
+    XChangeProperty(dpy, win, type_atom, XA_ATOM, 32,
+                    PropModeReplace, (unsigned char *)&dock_atom, 1);
+
+    /* Ganz nach unten im Stapel: i3 sortiert seine Fenster nur
+     * untereinander, ein override-redirect-Fenster oben im Stapel bliebe
+     * sonst ueber allem, auch ueber Vollbild.  Der Platz neben den
+     * gekachelten Fenstern kommt aus "gaps left" in der i3-Config. */
+    XLowerWindow(dpy, win);
     XMapWindow(dpy, win);
 
     DockDraw draw;
@@ -195,10 +207,10 @@ int main(void) {
             if (ev.type == Expose && ev.xexpose.count == 0) {
                 draw_repaint(&draw, &cfg);
             } else if (ev.type == ButtonPress && ev.xbutton.button == Button1) {
-                if (tooltip_idx != -1) {
-                    tooltip_idx = -1;
-                    draw_tooltip_hide(&draw);
-                }
+                /* Als "schon gezeigt" markieren, sonst erscheint der
+                 * Tooltip direkt nach dem Klick wieder. */
+                draw_tooltip_hide(&draw);
+                tooltip_idx = hover;
                 int idx = hit_index(&cfg, ev.xbutton.y);
                 if (idx >= 0 && idx < cfg.n_entries) {
                     launcher_run(cfg.entries[idx].exec, idx);
@@ -235,8 +247,9 @@ int main(void) {
                     draw_repaint(&draw, &cfg);
                 }
             } else if (ev.type == LeaveNotify) {
-                if (ev.xcrossing.mode != NotifyNormal ||
-                    ev.xcrossing.detail == NotifyInferior)
+                /* Auch NotifyGrab/Ungrab auswerten: oeffnet sich z.B.
+                 * Rofi, bliebe sonst Hover und Tooltip haengen. */
+                if (ev.xcrossing.detail == NotifyInferior)
                     continue;
                 if (dbg_enabled())
                     fprintf(stderr, "leave hover=%d\n", hover);
