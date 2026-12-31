@@ -7,8 +7,8 @@ path — in the non-interactive **phase mode** (`--phase`, `--defaults`).
 The git-clone install path behaves 100% unchanged.
 
 **v2 in one sentence:** the ISO is mastered exactly once by debian-cd;
-nothing ever modifies the finished image, and CI proves BIOS *and* UEFI
-boot from a dd-written USB stick. See [BOOT-RELIABILITY.md](BOOT-RELIABILITY.md)
+nothing ever modifies the finished image. `30-verify-iso.sh` tests BIOS
+*and* UEFI boot from a dd-written USB stick. See [BOOT-RELIABILITY.md](BOOT-RELIABILITY.md)
 for why v1 (post-build xorriso re-master in `branding.sh`) broke USB boot
 on real hardware and how every boot path is now verified.
 
@@ -126,34 +126,18 @@ Environment overrides:
 `.github/workflows/iso-build.yml` builds the ISO on GitHub's runners:
 
 - **Button:** repository → *Actions* tab → **ISO build** → *Run workflow*.
-  Inputs: `boot_test` (`smoke|none`) and `install_test`
-  (`none|offline` — nightly/manual full offline install in QEMU from the
-  dd-written stick). Or via CLI:
-  `gh workflow run iso-build.yml -f boot_test=smoke -f install_test=none`
+  Input: `install_browser` (`none|zen`). Or via CLI:
+  `gh workflow run iso-build.yml -f install_browser=none`
 - **Automatic:** every push of a `v*` tag builds an ISO and attaches it
-  plus `SHA256SUMS` to a GitHub release for that tag (release notes carry
-  the Secure Boot note). Tag builds always run the boot tests. A nightly
-  cron run (03:00 UTC) performs the full offline-install QEMU test.
-- Artifacts (ISO + checksums + boot logs + simple-cdd tool logs, 14-day
-  retention) are attached to every run; the partial Debian mirror is
-  cached (`simple-cdd-mirror-<os>-bookworm`).
-- The build runs in a `debian:12` container; build/verify/sign execute as
+  plus `SHA256SUMS` to a GitHub release for that tag.
+- **CI only builds.** It runs no ISO verification, boot test or install
+  test. Before publishing a release, check the ISO locally with
+  `bash iso-builder/scripts/30-verify-iso.sh`.
+- Artifacts (ISO, checksums, simple-cdd tool logs, 14-day retention) are
+  attached to every run.
+- The build runs in a `debian:12` container; build and signing execute as
   an unprivileged `builder` user writing to `/mnt` via
-  `ISO_BUILDER_OUTPUT_DIR`. Scripts are invoked with `bash` explicitly
-  (git file modes are not preserved by all tooling).
-- **Verify gates, in order:** size (≤ `MAX_ISO_GB`) → boot-structure gate
-  (isohybrid MBR, 0x55AA, ESP partition entry, GPT, El Torito BIOS+EFI
-  entries, boot-info-table consistency, efi.img contents) → content
-  (preseed/overlay/package lists on the image, menus, branding, Secure
-  Boot notes; the shipped preseeds must match the repo sources and must
-  NOT preseed partitioning, interface or boot-device selection) → pool
-  spot-check (every package from all lists present — release blocker) →
-  **USB boot tests**: SeaBIOS
-  and OVMF, each from a dd-written raw stick attached as a disk. The boot
-  tests run on TCG (no KVM on hosted runners) and require the installer
-  within `ISO_BUILDER_BOOT_TIMEOUT`. On failure the last 80 serial-log
-  lines are printed and the log is copied next to the ISO for the
-  artifact upload.
+  `ISO_BUILDER_OUTPUT_DIR`.
 
 ### Real hardware
 

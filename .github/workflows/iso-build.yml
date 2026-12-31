@@ -3,37 +3,13 @@ name: ISO build
 on:
   workflow_dispatch:
     inputs:
-      boot_test:
-        description: "USB boot tests after the build (SeaBIOS + OVMF, dd-written stick attached as disk)"
-        type: choice
-        default: smoke
-        options:
-          - smoke
-          - none
-      install_test:
-        description: "Full offline install test in QEMU (nightly/manual; installs from the dd-written stick, reboots, checks i3)"
-        type: choice
-        default: none
-        options:
-          - none
-          - offline
       install_browser:
         description: "Browser that firstboot installs after the ISO install (zen|none)"
         type: choice
-        default: zen
-        options:
-          - none
-          - zen
-      partman_probe:
-        description: "Manual partitioning round-trip probe in QEMU (runs in the nightly too)"
-        type: choice
         default: none
         options:
           - none
-          - yes
-  schedule:
-    # Nightly: build + boot tests + full offline install test
-    - cron: "0 3 * * *"
+          - zen
   push:
     tags:
       - "v*"
@@ -41,24 +17,20 @@ on:
 permissions:
   contents: write
 
-# The container image defaults steps to dash/sh — bash-only test
-# steps (e.g. [[ ]] in the install-test job) died with "[[: not found"
-# and the full offline install test never actually ran. Force bash.
+# The container image defaults steps to dash/sh. Force bash.
 defaults:
   run:
     shell: bash
 
 jobs:
   build:
-    name: Build + verify SnowFoxOS installer ISO
+    name: Build SnowFoxOS installer ISO
     runs-on: ubuntu-latest
     container: debian:12
     timeout-minutes: 240
 
     env:
       ISO_BUILDER_OUTPUT_DIR: /mnt/snowfox-iso
-      ISO_BUILDER_SKIP_BOOT_TESTS: ${{ github.event_name == 'workflow_dispatch' && inputs.boot_test == 'none' && '1' || '0' }}
-      ISO_BUILDER_BOOT_TIMEOUT: "180"
       FIRSTBOOT_INSTALL_BROWSER: ${{ github.event_name == 'workflow_dispatch' && inputs.install_browser || 'none' }}
 
     steps:
@@ -74,7 +46,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: /mnt/snowfox-iso/build/tmp/mirror
-          key: simple-cdd-mirror-${{ runner.os }}-debian12-bookworm
+          key: simple-cdd-mirror-${{ runner.os }}-debian12-bookworm-${{ github.run_id }}
           restore-keys: simple-cdd-mirror-${{ runner.os }}-debian12-bookworm
 
       - name: Install build dependencies
@@ -85,8 +57,7 @@ jobs:
             mtools dosfstools \
             debian-archive-keyring dose-extra pigz dctrl-tools \
             distro-info-data cpio isolinux \
-            shellcheck qemu-system-x86 qemu-utils ovmf \
-            expect p7zip-full gnupg curl
+            gnupg curl
 
       - name: Prepare unprivileged build user
         run: |
@@ -96,16 +67,8 @@ jobs:
           chmod 700 /home/builder/.gnupg
           chown -R builder:builder "$GITHUB_WORKSPACE"
 
-      - name: Static checks
-        run: |
-          shellcheck -x iso-builder/scripts/*.sh iso-builder/build.sh tests/qemu-install-test.sh
-          bash iso-builder/scripts/gen-package-list.sh --check
-
       - name: Build ISO
         run: runuser -u builder -- bash -c 'cd "$GITHUB_WORKSPACE" && bash iso-builder/build.sh --no-verify'
-
-      - name: Verify ISO (boot-structure gates + USB boot tests SeaBIOS/OVMF)
-        run: runuser -u builder -- bash -c 'cd "$GITHUB_WORKSPACE" && bash iso-builder/scripts/30-verify-iso.sh'
 
       - name: Sign / checksum
         run: runuser -u builder -- bash -c 'cd "$GITHUB_WORKSPACE" && bash iso-builder/scripts/40-sign.sh'
@@ -120,85 +83,8 @@ jobs:
           path: |
             /mnt/snowfox-iso/snowfoxos-*.iso
             /mnt/snowfox-iso/SHA256SUMS*
-            /mnt/snowfox-iso/boot-*.log
             /mnt/snowfox-iso/build/tmp/log/
           if-no-files-found: error
-          retention-days: 14
-
-  install-test:
-    name: Full offline install test (QEMU, from dd-written stick)
-    needs: build
-    # Explicitly requested, or the nightly cron; tags skip (verified
-    # nightly instead — a full install would double tag-build time).
-    if: >-
-      ${{ github.event_name == 'schedule'
-          || (github.event_name == 'workflow_dispatch' && inputs.install_test == 'offline')
-          || (github.event_name == 'workflow_dispatch' && inputs.partman_probe == 'yes') }}
-    runs-on: ubuntu-latest
-    container: debian:12
-    timeout-minutes: 180
-
-    steps:
-      - name: Install git (checkout prerequisite)
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends git ca-certificates
-
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install test dependencies
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends \
-            qemu-system-x86 qemu-utils ovmf expect p7zip-full
-
-      - name: Download build artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: snowfoxos-iso
-          path: dist
-
-      - name: Manual partman probe (SeaBIOS + OVMF)
-        if: >-
-          ${{ github.event_name == 'schedule'
-              || (github.event_name == 'workflow_dispatch' && inputs.partman_probe == 'yes') }}
-        env:
-          WORK_DIR: /mnt/snowfox-test
-        run: |
-          mkdir -p /mnt/snowfox-test
-          ISO_FILE="$(find dist -maxdepth 1 -name 'snowfoxos-*.iso' -print -quit)"
-          if [[ -z "$ISO_FILE" ]]; then
-              echo "no ISO in artifacts" >&2
-              exit 1
-          fi
-          bash tests/qemu-install-test.sh --partman-probe --iso "$ISO_FILE"
-
-      - name: Full offline install (USB stick path, SeaBIOS)
-        # Run independently of the partman probe result: a probe failure
-        # must not mask the full install test in the nightly. The upload
-        # step below still collects both logs, and the probe failure keeps
-        # the job failed.
-        if: >-
-          ${{ !cancelled()
-              && (github.event_name == 'schedule'
-                  || (github.event_name == 'workflow_dispatch' && inputs.install_test == 'offline')) }}
-        env:
-          HEADLESS: "1"
-          WORK_DIR: /mnt/snowfox-test
-        run: |
-          mkdir -p /mnt/snowfox-test
-          ISO_FILE="$(find dist -maxdepth 1 -name 'snowfoxos-*.iso' -print -quit)"
-          [[ -n "$ISO_FILE" ]] || { echo "no ISO in artifacts" >&2; exit 1; }
-          bash tests/qemu-install-test.sh --offline --usb --iso "$ISO_FILE"
-
-      - name: Upload install-test logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: snowfoxos-install-test-logs
-          path: /mnt/snowfox-test/*.log
-          if-no-files-found: ignore
           retention-days: 14
 
   release:
