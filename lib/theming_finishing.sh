@@ -213,6 +213,7 @@ if [[ -f "$SCRIPT_DIR/snowfox" ]]; then
     if [[ -d "$SCRIPT_DIR/cli" ]]; then
         mkdir -p /usr/local/lib/snowfox/cli
         cp "$SCRIPT_DIR/cli/"*.sh /usr/local/lib/snowfox/cli/
+        install -m 0644 "$SCRIPT_DIR/VERSION" /usr/local/lib/snowfox/VERSION
         chmod 644 /usr/local/lib/snowfox/cli/*.sh
     fi
     if [[ -f "$SCRIPT_DIR/completions/snowfox-completion.bash" ]]; then

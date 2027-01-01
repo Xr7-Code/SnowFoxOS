@@ -110,7 +110,12 @@ _dispatch_external() {
 # ─── Version ──────────────────────────────────────────────
 case "${1:-}" in
     -v|version)
-        printf 'SnowFoxOS v4 (CLI v4.1.0-modular)\n'
+        # Installed copy first, repo checkout in dev mode.
+        _version=""
+        for _f in /usr/local/lib/snowfox/VERSION "$SCRIPT_DIR/VERSION"; do
+            [[ -r "$_f" ]] && { read -r _version < "$_f" || true; break; }
+        done
+        printf 'SnowFoxOS %s\n' "${_version:-unknown}"
         printf 'kernel: %s\n' "$("$UNAME_BIN" -r 2>/dev/null || echo unknown)"
         exit 0
         ;;
@@ -120,7 +125,8 @@ esac
 case "${1:-}" in
     update|up|profile|prof|doctor|doc|reset|rst|kill|air|airmode|gpu|stream|\
     download|dl|fetch|auto|autostart|layout|lay|web|webapp|app|stash|theme|set|\
-    settings|bt|bluetooth|user|def|defaults|snap)
+    settings|bt|bluetooth|user|def|defaults|snap|status|st|audit|wallpaper|wall|\
+    kb|keyboard|lang|language|region|tz|timezone)
         case "${2:-}" in
             -h|--help|help) cmd_help_topic "$1"; exit $? ;;
         esac

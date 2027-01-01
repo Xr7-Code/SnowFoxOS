@@ -17,6 +17,12 @@ on:
 permissions:
   contents: write
 
+# Runs share the mirror cache: build one at a time. A running build is not
+# cancelled; GitHub keeps only the newest pending run.
+concurrency:
+  group: iso-build
+  cancel-in-progress: false
+
 # The container image defaults steps to dash/sh. Force bash.
 defaults:
   run:

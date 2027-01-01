@@ -114,6 +114,7 @@ cmd_update() {
             mkdir -p /usr/local/lib/snowfox/cli
             cp "$src_dir/cli/"*.sh /usr/local/lib/snowfox/cli/
             chmod 0644 /usr/local/lib/snowfox/cli/*.sh
+            [[ -f "$src_dir/VERSION" ]] && install -m 0644 "$src_dir/VERSION" /usr/local/lib/snowfox/VERSION
             ok "CLI scripts updated"
         fi
 

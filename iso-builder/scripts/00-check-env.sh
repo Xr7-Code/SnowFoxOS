@@ -92,19 +92,7 @@ else
         ib_info "ISO_BUILDER_SKIP_BOOT_TESTS=1 — qemu/expect/OVMF not required for this run"
     else
         ib_require_cmds qemu-system-x86_64 expect
-        # OVMF firmware for the UEFI USB boot test.
-        # Combined firmware images only — the -bios option cannot boot the
-        # CODE-only flash parts (/usr/share/OVMF/OVMF_CODE*.fd), and several
-        # of the .ms.fd files in the ovmf package are zero bytes.
-        OVMF_CANDIDATES=(
-            /usr/share/ovmf/OVMF.fd
-            /usr/share/qemu/OVMF.fd
-            /usr/share/OVMF/OVMF.fd
-        )
-        OVMF_FOUND=""
-        for f in "${OVMF_CANDIDATES[@]}"; do
-            if [[ -f "$f" && -s "$f" ]]; then OVMF_FOUND="$f"; break; fi
-        done
+        OVMF_FOUND="$(ib_find_ovmf || true)"
         if [[ -n "$OVMF_FOUND" ]]; then
             ib_ok "OVMF firmware found: $OVMF_FOUND"
         else
