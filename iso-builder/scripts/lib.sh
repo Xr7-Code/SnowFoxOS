@@ -166,3 +166,13 @@ ib_assemble_overlay_dir() {
     mkdir -p "$dest"
     cp -a "$REPO_ROOT/installer/overlay/." "$dest/"
 }
+
+# Print the first usable OVMF image. Combined images only: -bios cannot boot
+# the CODE-only flash parts, and some .ms.fd files are zero bytes.
+ib_find_ovmf() {
+    local f
+    for f in /usr/share/ovmf/OVMF.fd /usr/share/qemu/OVMF.fd /usr/share/OVMF/OVMF.fd; do
+        [[ -f "$f" && -s "$f" ]] && { printf '%s\n' "$f"; return 0; }
+    done
+    return 1
+}

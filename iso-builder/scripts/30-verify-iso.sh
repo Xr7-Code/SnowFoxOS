@@ -367,18 +367,7 @@ if [[ "${ISO_BUILDER_SKIP_BOOT_TESTS:-0}" == "1" ]]; then
     exit 0
 fi
 
-OVMF_CANDIDATES=(
-    # Combined firmware images only — the -bios option cannot boot the
-    # CODE-only flash parts (/usr/share/OVMF/OVMF_CODE*.fd), and several
-    # of the .ms.fd files in the ovmf package are zero bytes.
-    /usr/share/ovmf/OVMF.fd
-    /usr/share/qemu/OVMF.fd
-    /usr/share/OVMF/OVMF.fd
-)
-OVMF=""
-for f in "${OVMF_CANDIDATES[@]}"; do
-    [[ -f "$f" && -s "$f" ]] && { OVMF="$f"; break; }
-done
+OVMF="$(ib_find_ovmf || true)"
 
 # Raw stick image: the ISO dd-written onto a blank disk, exactly like a
 # real USB stick prepared with `dd if=snowfoxos.iso of=/dev/sdX`. The

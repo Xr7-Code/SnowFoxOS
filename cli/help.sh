@@ -12,6 +12,7 @@ _SNOWFOX_CLI_HELP_LOADED=1
 cmd_help_topic() {
     local cmd="$1" kw
     case "$cmd" in
+        st|status)        kw="status" ;;
         up|update)        kw="update" ;;
         prof|profile)     kw="profile" ;;
         doc|doctor)       kw="doctor" ;;
